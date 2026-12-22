@@ -23,7 +23,9 @@
   const hudCoins = document.getElementById('hud-coins');
   const hudCombo = document.getElementById('hud-combo');
   const comboPill = document.getElementById('combo-pill');
+  const hudLevelNumber = document.getElementById('hud-level-number');
   const hudLevel = document.getElementById('hud-level');
+  const hudTimer = document.getElementById('hud-timer');
   const hudObjective = document.getElementById('hud-objective');
   const hudObjectiveText = document.getElementById('hud-objective-text');
   const hudDepth = document.getElementById('hud-depth');
@@ -637,6 +639,8 @@
   // Game State
   let mode = 'title'; // 'title' | 'playing' | 'paused' | 'gameover' | 'levelcomplete'
   let time = 0;
+  let elapsedSeconds = 0;
+  let displayedElapsedSeconds = -1;
   let score = 0;
   let depth = 0;
   let combo = 1;
@@ -1200,24 +1204,44 @@
   }
 
   // HUD Updates
+  function updateRunTimer() {
+    const wholeSeconds = Math.floor(elapsedSeconds);
+    if (wholeSeconds === displayedElapsedSeconds) return;
+    displayedElapsedSeconds = wholeSeconds;
+    const minutes = Math.floor(wholeSeconds / 60);
+    const seconds = wholeSeconds % 60;
+    hudTimer.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    hudTimer.setAttribute('datetime', `PT${wholeSeconds}S`);
+  }
+
   function updateHud() {
     hudScore.textContent = Math.floor(score).toLocaleString();
     hudCoins.textContent = String(coinCount);
     hudCombo.textContent = `x${combo}`;
     comboPill.classList.toggle('hot', combo >= 3);
     const objectiveTarget = stageCoinTarget();
-    hudLevel.textContent = runType === 'level1' ? 'Level 1' : runType === 'level2' ? 'Level 2' : runType === 'level3' ? 'Level 3' : currentLevel().name;
+    hudLevelNumber.textContent = runType === 'level1' ? 'LEVEL 01'
+      : runType === 'level2' ? 'LEVEL 02'
+        : runType === 'level3' ? 'LEVEL 03'
+          : 'ENDLESS';
+    hudLevel.textContent = runType === 'level1' ? 'Sunlit Reef'
+      : runType === 'level2' ? 'Hadal Run'
+        : runType === 'level3' ? 'Abyssal Gauntlet'
+          : currentLevel().name;
     hudObjective.classList.toggle('hidden', objectiveTarget === 0);
-    if (objectiveTarget > 0) hudObjectiveText.textContent = `Collect ${coinCount}/${objectiveTarget}`;
+    if (objectiveTarget > 0) hudObjectiveText.textContent = `${coinCount} / ${objectiveTarget} coins`;
     hudDepth.textContent = `${Math.floor(depth)}m`;
     hudBpm.textContent = `${Math.round(metro.bpm)}`;
+    updateRunTimer();
 
     const pct = clamp((health / MAX_HEALTH) * 100, 0, 100);
     healthFill.style.width = `${pct}%`;
     healthFill.classList.toggle('mid', pct <= 60 && pct > 30);
     healthFill.classList.toggle('low', pct <= 30);
-    healthText.textContent = String(Math.max(0, Math.round(health)));
-    healthTrack.setAttribute('aria-valuenow', String(Math.max(0, Math.round(health))));
+    const healthValue = Math.max(0, Math.round(health));
+    healthText.textContent = `${healthValue}%`;
+    healthTrack.setAttribute('aria-valuenow', String(healthValue));
+    healthTrack.setAttribute('aria-valuetext', `${healthValue}% health`);
   }
 
   // Game Transitions
@@ -1246,6 +1270,8 @@
     audio.ensure();
     audio.playUiClick(640);
     mode = 'playing';
+    elapsedSeconds = 0;
+    displayedElapsedSeconds = -1;
     score = 0;
     depth = 0;
     combo = 1;
@@ -1509,6 +1535,10 @@
   // Update Loop
   function update(dt) {
     time += dt;
+    if (mode === 'playing') {
+      elapsedSeconds += dt;
+      updateRunTimer();
+    }
     const lvl = currentLevel();
 
     if (gameOverLock > 0) gameOverLock = Math.max(0, gameOverLock - dt);

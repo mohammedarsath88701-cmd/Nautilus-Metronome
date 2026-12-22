@@ -459,10 +459,11 @@ kbd {
   top: 0;
   left: 0;
   right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 14px 20px;
   pointer-events: none;
   z-index: 8;
 }
@@ -470,44 +471,98 @@ kbd {
 .hud-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hud-left {
+  justify-content: flex-start;
+}
+
+.hud-center {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.hud-right {
+  justify-content: flex-end;
 }
 
 .stat-pill {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--glass);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: rgba(3, 21, 33, 0.78);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .stat-pill.compact {
-  padding: 6px 12px;
+  min-height: 46px;
+  padding: 6px 10px;
 }
 
 .level-name {
-  font-size: 13px !important;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12px !important;
+  letter-spacing: 0.035em;
   color: var(--brass-bright) !important;
+  white-space: nowrap;
+}
+
+.level-number-pill {
+  min-width: 82px;
+}
+
+.level-number-pill .stat-value {
+  color: var(--cyan);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.level-pill {
+  min-width: 126px;
+}
+
+.score-pill .stat-value {
+  font-size: 20px;
+}
+
+.coins-pill .stat-value {
+  color: var(--brass-bright);
+}
+
+.timer-pill {
+  min-width: 72px;
+}
+
+.timer-pill .stat-value {
+  font-size: 15px;
+  letter-spacing: 0.04em;
 }
 
 .stat-label {
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .stat-value {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #f4fffe;
+}
+
+.stat-combo {
+  min-width: 68px;
 }
 
 .stat-combo.hot {
@@ -521,19 +576,28 @@ kbd {
 
 .health-widget {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  background: var(--glass);
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 158px;
+  min-height: 52px;
+  padding: 7px 11px;
+  border-radius: 14px;
+  background: rgba(3, 21, 33, 0.82);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.health-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .health-track {
-  width: 96px;
-  height: 11px;
+  width: 100%;
+  height: 9px;
   border-radius: 999px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.12);
@@ -560,12 +624,10 @@ kbd {
 }
 
 .health-text {
-  min-width: 28px;
-  text-align: right;
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #f4fffe;
+  color: var(--cyan);
 }
 
 .icon-btn {
@@ -588,6 +650,19 @@ kbd {
   border-color: var(--cyan);
   color: var(--cyan);
   transform: scale(1.06);
+}
+
+.hud-action-btn {
+  width: auto;
+  min-width: 70px;
+  height: 46px;
+  gap: 7px;
+  padding: 0 11px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* Metronome Bar */
@@ -1136,6 +1211,27 @@ kbd {
   }
 }
 
+@media (max-width: 1100px) {
+  .hud {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .hud-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .hud-right {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .hud-center {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 @media (max-width: 680px) {
   .level-cards {
     grid-template-columns: 1fr;
@@ -1150,23 +1246,71 @@ kbd {
   }
 
   .hud {
-    padding: 10px 12px;
-    flex-wrap: wrap;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px 9px;
   }
 
-  .hud-center {
-    order: 3;
-    width: 100%;
+  .hud-left {
+    grid-column: 1;
+    grid-row: 2;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .hud-right {
+    grid-column: 1;
+    grid-row: 1;
     justify-content: center;
   }
 
+  .hud-center {
+    grid-column: 1;
+    grid-row: 3;
+    justify-content: center;
+    gap: 5px;
+  }
+
   .stat-pill {
-    padding: 5px 10px;
+    min-height: 44px;
+    padding: 5px 8px;
   }
 
   .stat-value {
-    font-size: 15px;
+    font-size: 14px;
+  }
+
+  .stat-label {
+    font-size: 8px;
+  }
+
+  .level-name {
+    font-size: 10px !important;
+  }
+
+  .level-pill {
+    min-width: auto;
+  }
+
+  .health-widget {
+    width: 136px;
+    min-height: 44px;
+    padding: 5px 8px;
+  }
+
+  .health-track {
+    height: 8px;
+  }
+
+  .hud-action-btn {
+    min-width: 64px;
+    height: 42px;
+    padding: 0 8px;
+  }
+
+  .hud-right .icon-btn:not(.hud-action-btn) {
+    width: 42px;
+    height: 42px;
   }
 
   #metronome-canvas {

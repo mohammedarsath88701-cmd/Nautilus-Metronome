@@ -15,11 +15,11 @@
     <!-- In-game HUD -->
     <div id="hud" class="hud hidden" aria-live="polite">
       <div class="hud-group hud-left">
-        <div class="stat-pill">
+        <div class="stat-pill score-pill">
           <span class="stat-label">Score</span>
           <span id="hud-score" class="stat-value">0</span>
         </div>
-        <div class="stat-pill">
+        <div class="stat-pill coins-pill">
           <span class="stat-label">Coins</span>
           <span id="hud-coins" class="stat-value">0</span>
         </div>
@@ -30,36 +30,48 @@
       </div>
 
       <div class="hud-group hud-center">
+        <div class="stat-pill compact level-number-pill">
+          <span class="stat-label">Run</span>
+          <span id="hud-level-number" class="stat-value">Endless</span>
+        </div>
         <div class="stat-pill compact level-pill">
           <span id="hud-level" class="stat-value level-name">Twilight Shelf</span>
         </div>
-        <div id="hud-objective" class="stat-pill compact hidden">
-          <span id="hud-objective-text" class="stat-value">Coins 0/5</span>
+        <div id="hud-objective" class="stat-pill compact objective-pill hidden">
+          <span class="stat-label">Objective</span>
+          <span id="hud-objective-text" class="stat-value">0 / 5 coins</span>
         </div>
-        <div class="stat-pill compact">
+        <div class="stat-pill compact timer-pill">
+          <span class="stat-label">Time</span>
+          <time id="hud-timer" class="stat-value" role="timer" datetime="PT0S">00:00</time>
+        </div>
+        <div class="stat-pill compact depth-pill">
           <span class="stat-label">Depth</span>
           <span id="hud-depth" class="stat-value">0m</span>
         </div>
-        <div class="stat-pill compact">
+        <div class="stat-pill compact bpm-pill">
           <span class="stat-label">BPM</span>
           <span id="hud-bpm" class="stat-value">90</span>
         </div>
       </div>
 
       <div class="hud-group hud-right">
-        <div class="health-widget" aria-label="Player health">
-          <span class="stat-label">HP</span>
-          <div class="health-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"
+        <div class="health-widget" role="group" aria-label="Player health">
+          <div class="health-heading">
+            <span class="stat-label">Health</span>
+            <span class="health-text" id="health-text">100%</span>
+          </div>
+          <div class="health-track" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"
             id="health-track">
             <div class="health-fill" id="health-fill"></div>
           </div>
-          <span class="health-text" id="health-text">100</span>
         </div>
-        <button id="btn-pause" class="icon-btn" type="button" title="Pause (P / Esc)" aria-label="Pause game">
+        <button id="btn-pause" class="icon-btn hud-action-btn" type="button" title="Pause (P / Esc)" aria-label="Pause game">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
             <rect x="6" y="4" width="4" height="16" rx="1"></rect>
             <rect x="14" y="4" width="4" height="16" rx="1"></rect>
           </svg>
+          <span>Pause</span>
         </button>
         <button id="btn-mute-hud" class="icon-btn" type="button" title="Toggle Sound (M)" aria-label="Toggle sound"
           aria-pressed="false">

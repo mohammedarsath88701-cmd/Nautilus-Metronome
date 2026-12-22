@@ -929,7 +929,7 @@
   function spawnHazard() {
     const lvl = currentLevel();
     const roll = Math.random();
-    const kind = roll < 0.42 ? 'mine' : roll < 0.74 ? 'jelly' : 'urchin';
+    const kind = roll < 0.30 ? 'mine' : roll < 0.56 ? 'jelly' : roll < 0.78 ? 'urchin' : 'angler';
     const difficulty = Math.min(1, depth / 600);
 
     if (kind === 'urchin') {
@@ -946,6 +946,26 @@
         rot: 0,
         rotSpeed: -4.2,
         swayAmp: 0,
+        pulseBoost: 0,
+      });
+      return;
+    }
+
+    if (kind === 'angler') {
+      const y = rand(120, H - 180);
+      hazards.push({
+        kind: 'angler',
+        x: W + 56,
+        y,
+        baseY: y,
+        vx: -(rand(86, 128) + difficulty * 50) * lvl.hazardSpeedMult,
+        vy: 0,
+        r: 22,
+        phase: Math.random() * Math.PI * 2,
+        rot: 0,
+        rotSpeed: 0,
+        swayAmp: 14,
+        chasing: false,
         pulseBoost: 0,
       });
       return;
@@ -1670,6 +1690,18 @@
       h.x += h.vx * dt;
       if (h.kind === 'urchin') {
         h.y = H - 56 - h.r * 0.72;
+      } else if (h.kind === 'angler') {
+        const distToPlayer = Math.hypot(player.x - h.x, player.y - h.y);
+        h.chasing = distToPlayer < 260 && player.x < h.x + 20;
+        if (h.chasing) {
+          const targetVy = clamp((player.y - h.y) * 1.9, -110, 110);
+          h.vy += (targetVy - h.vy) * Math.min(1, dt * 4);
+          h.y += h.vy * dt;
+          h.x += h.vx * 0.25 * dt; // subtle lunge speed-up
+        } else {
+          h.y += Math.sin(time * 2.2 + h.phase) * h.swayAmp * dt;
+        }
+        h.y = clamp(h.y, 96, H - 110);
       } else {
         h.y = h.baseY + Math.sin(time * (h.kind === 'jelly' ? 2.4 : 1.3) + h.phase) * h.swayAmp;
       }
@@ -1684,6 +1716,23 @@
       const hitRadius = h.r * 0.76;
 
       if (dx * dx + dy * dy < hitRadius * hitRadius) {
+        // Stomp / bounce interaction on top of anglerfish enemies
+        if (h.kind === 'angler' && player.vy > 0 && player.y < h.y - h.r * 0.2) {
+          const pts = Math.round(100 * combo * lvl.scoreMult);
+          score += pts;
+          player.vy = -420;
+          player.jumpsLeft = 1;
+          player.squashX = 1.24;
+          player.squashY = 0.76;
+          shakeMag = Math.max(shakeMag, 5);
+          audio.playShatter();
+          spawnParticles(h.x, h.y, 16, '#ffd98a', 60, 220, 0.7);
+          addPopup(h.x, h.y - 22, `STOMP +${pts}`, '#ffd98a', 1.15);
+          hazards.splice(i, 1);
+          updateHud();
+          continue;
+        }
+
         if (player.invuln <= 0) {
           hull -= 1;
           combo = 1;
@@ -2489,6 +2538,78 @@
       ctx.arc(0, 0, h.r * 0.72, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    } else if (h.kind === 'angler') {
+      // Animated Deep-Sea Anglerfish enemy (chases when close, stompable from above!)
+      const tailWag = Math.sin(time * (h.chasing ? 14 : 7) + h.phase) * 7;
+      const lureGlow = h.chasing ? '#ff8e9b' : '#ffe39c';
+
+      // Tail fin
+      ctx.fillStyle = '#3a224a';
+      ctx.strokeStyle = '#8d5ea8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(h.r * 0.85, 0);
+      ctx.lineTo(h.r * 1.55, -11 + tailWag);
+      ctx.lineTo(h.r * 1.4, 0);
+      ctx.lineTo(h.r * 1.55, 11 + tailWag);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Body
+      const body = ctx.createRadialGradient(-4, -5, 3, 0, 0, h.r);
+      body.addColorStop(0, h.chasing ? '#80345c' : '#5f3a75');
+      body.addColorStop(0.65, '#2b1938');
+      body.addColorStop(1, '#140b1c');
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, h.r * 1.05, h.r * 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = h.chasing ? '#ff7b8a' : '#8a5ca8';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Animated jaw / teeth
+      const jawOpen = Math.abs(Math.sin(time * (h.chasing ? 10 : 4) + h.phase)) * 4;
+      ctx.fillStyle = '#f5f2ea';
+      ctx.beginPath();
+      ctx.moveTo(-h.r * 0.85, 2 + jawOpen * 0.3);
+      ctx.lineTo(-h.r * 0.65, 8 + jawOpen * 0.5);
+      ctx.lineTo(-h.r * 0.48, 2 + jawOpen * 0.3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Eye
+      ctx.fillStyle = h.chasing ? '#ff5c72' : '#ffd98a';
+      ctx.beginPath();
+      ctx.arc(-h.r * 0.38, -h.r * 0.24, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#140b1c';
+      ctx.beginPath();
+      ctx.arc(-h.r * 0.44, -h.r * 0.24, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hanging bioluminescent lure stalk & bulb
+      const lureX = -h.r * 1.18;
+      const lureY = -h.r * 0.55 + Math.sin(time * 5 + h.phase) * 3;
+      ctx.strokeStyle = '#9c78b8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-h.r * 0.2, -h.r * 0.72);
+      ctx.quadraticCurveTo(-h.r * 0.85, -h.r * 1.28, lureX, lureY);
+      ctx.stroke();
+
+      const lGlow = ctx.createRadialGradient(lureX, lureY, 1, lureX, lureY, h.chasing ? 24 : 18);
+      lGlow.addColorStop(0, lureGlow);
+      lGlow.addColorStop(1, 'rgba(255, 217, 138, 0)');
+      ctx.fillStyle = lGlow;
+      ctx.beginPath();
+      ctx.arc(lureX, lureY, h.chasing ? 24 : 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(lureX, lureY, 3.4, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       const glow = ctx.createRadialGradient(0, -2, 2, 0, 0, h.r * 2.1);
       glow.addColorStop(0, `rgba(216, 124, 255, ${0.42 + h.pulseBoost * 0.2})`);

@@ -506,36 +506,53 @@ kbd {
   color: var(--brass-bright);
 }
 
-.hull-bar {
+.health-widget {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
+  gap: 8px;
+  padding: 7px 12px;
   border-radius: 999px;
   background: var(--glass);
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
 }
 
-.hull-pip {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
+.health-track {
+  width: 96px;
+  height: 11px;
+  border-radius: 999px;
+  overflow: hidden;
   background: rgba(255, 255, 255, 0.12);
-  border: 1.5px solid rgba(152, 193, 199, 0.35);
-  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+  border: 1px solid rgba(152, 193, 199, 0.35);
 }
 
-.hull-pip.active {
-  background: radial-gradient(circle at 35% 32%, #fff8dc 0%, #f1be62 55%, #b87e22 100%);
-  border-color: #ffe8a9;
-  box-shadow: 0 0 10px rgba(255, 210, 118, 0.72);
+.health-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2ee6a6 0%, #5cf2e2 100%);
+  box-shadow: 0 0 10px rgba(92, 242, 226, 0.65);
+  transition: width 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 
-.hull-pip.lost {
-  transform: scale(0.78);
-  background: rgba(255, 107, 122, 0.2);
-  border-color: rgba(255, 107, 122, 0.55);
+.health-fill.mid {
+  background: linear-gradient(90deg, #f0a83a 0%, #ffd98a 100%);
+  box-shadow: 0 0 10px rgba(255, 217, 138, 0.6);
+}
+
+.health-fill.low {
+  background: linear-gradient(90deg, #e03c52 0%, #ff7b8a 100%);
+  box-shadow: 0 0 12px rgba(255, 107, 122, 0.8);
+}
+
+.health-text {
+  min-width: 28px;
+  text-align: right;
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #f4fffe;
 }
 
 .icon-btn {

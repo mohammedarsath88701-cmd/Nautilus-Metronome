@@ -21,7 +21,9 @@
   const hudLevel = document.getElementById('hud-level');
   const hudDepth = document.getElementById('hud-depth');
   const hudBpm = document.getElementById('hud-bpm');
-  const hudHull = document.getElementById('hud-hull');
+  const healthTrack = document.getElementById('health-track');
+  const healthFill = document.getElementById('health-fill');
+  const healthText = document.getElementById('health-text');
 
   const titleBest = document.getElementById('title-best');
   const titleZoneName = document.getElementById('title-zone-name');
@@ -509,7 +511,8 @@
   let combo = 1;
   let maxCombo = 1;
   let perfectBeats = 0;
-  let hull = 3;
+  const MAX_HEALTH = 100;
+  let health = MAX_HEALTH;
   let gameOverLock = 0;
   let shakeMag = 0;
   let hitFlash = 0;
@@ -1009,11 +1012,12 @@
     hudDepth.textContent = `${Math.floor(depth)}m`;
     hudBpm.textContent = `${Math.round(metro.bpm)}`;
 
-    const pips = hudHull.querySelectorAll('.hull-pip');
-    pips.forEach((pip, idx) => {
-      pip.classList.toggle('active', idx < hull);
-      pip.classList.toggle('lost', idx >= hull);
-    });
+    const pct = clamp((health / MAX_HEALTH) * 100, 0, 100);
+    healthFill.style.width = `${pct}%`;
+    healthFill.classList.toggle('mid', pct <= 60 && pct > 30);
+    healthFill.classList.toggle('low', pct <= 30);
+    healthText.textContent = String(Math.max(0, Math.round(health)));
+    healthTrack.setAttribute('aria-valuenow', String(Math.max(0, Math.round(health))));
   }
 
   // Game Transitions
@@ -1040,7 +1044,7 @@
     combo = 1;
     maxCombo = 1;
     perfectBeats = 0;
-    hull = 3;
+    health = MAX_HEALTH;
     shakeMag = 0;
     hitFlash = 0;
 
@@ -1734,14 +1738,15 @@
         }
 
         if (player.invuln <= 0) {
-          hull -= 1;
+          const dmg = h.kind === 'angler' ? 30 : 25;
+          health = Math.max(0, health - dmg);
           combo = 1;
-          player.invuln = 1.5;
+          player.invuln = 1.4;
           shakeMag = 10;
           hitFlash = 0.85;
           audio.playHit();
           spawnParticles(player.x, player.y, 18, '#ff6b7a', 70, 240, 0.7);
-          addPopup(player.x, player.y - 28, 'HULL HIT!', '#ff8592', 1.15);
+          addPopup(player.x, player.y - 28, `-${dmg} HP`, '#ff8592', 1.15);
           const ang = Math.atan2(player.y - h.y, player.x - h.x);
           player.vx += Math.cos(ang) * 240;
           player.vy = Math.min(player.vy - 180, -240);
@@ -1749,7 +1754,7 @@
           player.standingPlat = null;
           hazards.splice(i, 1);
           updateHud();
-          if (hull <= 0) {
+          if (health <= 0) {
             triggerGameOver();
             return;
           }

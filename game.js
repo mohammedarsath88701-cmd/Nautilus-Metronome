@@ -14,12 +14,15 @@
   const instructionsOverlay = document.getElementById('instructions-overlay');
   const pauseOverlay = document.getElementById('pause-overlay');
   const gameoverOverlay = document.getElementById('gameover-overlay');
+  const levelCompleteOverlay = document.getElementById('level-complete-overlay');
 
   const hudScore = document.getElementById('hud-score');
   const hudCoins = document.getElementById('hud-coins');
   const hudCombo = document.getElementById('hud-combo');
   const comboPill = document.getElementById('combo-pill');
   const hudLevel = document.getElementById('hud-level');
+  const hudObjective = document.getElementById('hud-objective');
+  const hudObjectiveText = document.getElementById('hud-objective-text');
   const hudDepth = document.getElementById('hud-depth');
   const hudBpm = document.getElementById('hud-bpm');
   const healthTrack = document.getElementById('health-track');
@@ -38,8 +41,11 @@
   const finalDepth = document.getElementById('final-depth');
   const finalCombo = document.getElementById('final-combo');
   const finalPerfect = document.getElementById('final-perfect');
+  const levelCompleteScore = document.getElementById('level-complete-score');
+  const levelCompleteCoins = document.getElementById('level-complete-coins');
 
   const btnStart = document.getElementById('btn-start');
+  const btnLevel1 = document.getElementById('btn-level1');
   const btnLevels = document.getElementById('btn-levels');
   const btnInstructions = document.getElementById('btn-instructions');
   const btnSoundMenu = document.getElementById('btn-sound-menu');
@@ -59,6 +65,9 @@
   const btnMenuPause = document.getElementById('btn-menu-pause');
   const btnRetry = document.getElementById('btn-retry');
   const btnTitle = document.getElementById('btn-title');
+  const btnLevel1Retry = document.getElementById('btn-level1-retry');
+  const btnLevel1Endless = document.getElementById('btn-level1-endless');
+  const btnLevel1Title = document.getElementById('btn-level1-title');
 
   const muteButtons = [
     document.getElementById('btn-mute-hud'),
@@ -182,9 +191,11 @@
   const BEST_KEY = 'abyssal_metronome_best_v1';
   const LEVEL_KEY = 'abyssal_metronome_level_v1';
   const MUTE_KEY = 'abyssal_metronome_muted_v1';
+  const LEVEL_ONE_COIN_TARGET = 5;
 
   let bestScore = 0;
   let selectedLevelId = 'twilight';
+  let runType = 'endless';
   let savedMuted = false;
   try {
     bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
@@ -196,6 +207,7 @@
   }
 
   function currentLevel() {
+    if (runType === 'level1') return LEVELS.reef;
     return LEVELS[selectedLevelId] || LEVELS.twilight;
   }
 
@@ -505,7 +517,7 @@
   }
 
   // Game State
-  let mode = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
+  let mode = 'title'; // 'title' | 'playing' | 'paused' | 'gameover' | 'levelcomplete'
   let time = 0;
   let score = 0;
   let depth = 0;
@@ -687,7 +699,13 @@
 
     // Ancient stone & brass-rimmed static and moving underwater platforms
     platforms = [];
-    const platConfigs = [
+    const platConfigs = runType === 'level1' ? [
+      { fx: 0.15, fy: 0.82, w: Math.min(220, Math.max(165, W * 0.18)), pillar: true, moveType: 'static', range: 0, speed: 0 },
+      { fx: 0.37, fy: 0.73, w: Math.min(220, Math.max(165, W * 0.18)), pillar: true, moveType: 'static', range: 0, speed: 0 },
+      { fx: 0.60, fy: 0.81, w: Math.min(220, Math.max(165, W * 0.18)), pillar: true, moveType: 'static', range: 0, speed: 0 },
+      { fx: 0.83, fy: 0.72, w: Math.min(220, Math.max(165, W * 0.18)), pillar: true, moveType: 'static', range: 0, speed: 0 },
+      { fx: 0.50, fy: 0.61, w: 150, pillar: false, moveType: 'horizontal', range: Math.min(38, W * 0.035), speed: 0.45 },
+    ] : [
       // Static grounded pillar platforms
       { fx: 0.14, fy: 0.8, w: Math.min(180, Math.max(120, W * 0.14)), pillar: true, moveType: 'static', range: 0, speed: 0 },
       { fx: 0.5, fy: 0.84, w: Math.min(220, Math.max(145, W * 0.17)), pillar: true, moveType: 'static', range: 0, speed: 0 },
@@ -696,7 +714,7 @@
       { fx: 0.31, fy: 0.65, w: 132, pillar: false, moveType: 'horizontal', range: Math.min(95, W * 0.08), speed: 0.85 },
       { fx: 0.7, fy: 0.62, w: 128, pillar: false, moveType: 'vertical', range: 52, speed: 1.25 },
     ];
-    if (W >= 900) {
+    if (runType !== 'level1' && W >= 900) {
       platConfigs.push({ fx: 0.5, fy: 0.48, w: 118, pillar: false, moveType: 'horizontal', range: Math.min(140, W * 0.11), speed: 1.65 });
     }
     platConfigs.forEach((cfg, idx) => {
@@ -933,13 +951,12 @@
     });
   }
 
-  function spawnCoin() {
-    const baseY = rand(100, H - 155);
+  function spawnCoin(x = W + 36, baseY = rand(100, H - 155), vx = -rand(95, 135)) {
     coins.push({
-      x: W + 36,
+      x,
       y: baseY,
       baseY,
-      vx: -rand(95, 135),
+      vx,
       r: 13,
       phase: Math.random() * Math.PI * 2,
       bobAmp: rand(12, 24),
@@ -949,8 +966,11 @@
   function spawnHazard() {
     const lvl = currentLevel();
     const roll = Math.random();
-    const kind = roll < 0.30 ? 'mine' : roll < 0.56 ? 'jelly' : roll < 0.78 ? 'urchin' : 'angler';
+    const kind = runType === 'level1'
+      ? roll < 0.42 ? 'mine' : roll < 0.76 ? 'jelly' : 'angler'
+      : roll < 0.30 ? 'mine' : roll < 0.56 ? 'jelly' : roll < 0.78 ? 'urchin' : 'angler';
     const difficulty = Math.min(1, depth / 600);
+    const hazardSpeedMult = lvl.hazardSpeedMult * (runType === 'level1' ? 0.72 : 1);
 
     if (kind === 'urchin') {
       const r = rand(17, 22);
@@ -960,7 +980,7 @@
         x: W + 48,
         y: floorY - r * 0.72,
         baseY: floorY - r * 0.72,
-        vx: -(rand(115, 168) + difficulty * 70) * lvl.hazardSpeedMult,
+        vx: -(rand(115, 168) + difficulty * 70) * hazardSpeedMult,
         r,
         phase: Math.random() * Math.PI * 2,
         rot: 0,
@@ -978,7 +998,7 @@
         x: W + 56,
         y,
         baseY: y,
-        vx: -(rand(86, 128) + difficulty * 50) * lvl.hazardSpeedMult,
+        vx: -(rand(86, 128) + difficulty * 50) * hazardSpeedMult,
         vy: 0,
         r: 22,
         phase: Math.random() * Math.PI * 2,
@@ -998,7 +1018,7 @@
       x: W + 48,
       y,
       baseY: y,
-      vx: -(rand(96, 148) + difficulty * 65) * lvl.hazardSpeedMult,
+      vx: -(rand(96, 148) + difficulty * 65) * hazardSpeedMult,
       r: kind === 'mine' ? rand(18, 25) : rand(17, 23),
       phase: Math.random() * Math.PI * 2,
       rot: Math.random() * Math.PI * 2,
@@ -1026,7 +1046,9 @@
     hudCoins.textContent = String(coinCount);
     hudCombo.textContent = `x${combo}`;
     comboPill.classList.toggle('hot', combo >= 3);
-    hudLevel.textContent = currentLevel().name;
+    hudLevel.textContent = runType === 'level1' ? 'Level 1' : currentLevel().name;
+    hudObjective.classList.toggle('hidden', runType !== 'level1');
+    hudObjectiveText.textContent = `Collect ${coinCount}/${LEVEL_ONE_COIN_TARGET}`;
     hudDepth.textContent = `${Math.floor(depth)}m`;
     hudBpm.textContent = `${Math.round(metro.bpm)}`;
 
@@ -1049,13 +1071,16 @@
     particles = [];
     popups = [];
     pearlSpawnTimer = 0.6;
-    coinSpawnTimer = 2.5;
-    hazardSpawnTimer = 1.65;
+    coinSpawnTimer = runType === 'level1' ? 2.1 : 2.5;
+    hazardSpawnTimer = runType === 'level1' ? 3.5 : 1.65;
     gateSpawnTimer = 9.5;
   }
 
-  function startGame() {
+  function startGame(nextRunType = 'endless') {
+    const previousRunType = runType;
+    runType = nextRunType;
     const lvl = currentLevel();
+    if (previousRunType !== runType) rebuildScenery();
     audio.ensure();
     audio.playUiClick(640);
     mode = 'playing';
@@ -1097,25 +1122,34 @@
     player.glow = 0.7;
 
     resetEntities();
-    pearls.push({
-      x: W * 0.68,
-      y: H * 0.48,
-      baseY: H * 0.48,
-      vx: -90,
-      r: 13,
-      phase: 0,
-      bobAmp: 14,
-      golden: false,
-    });
+    if (runType === 'level1') {
+      spawnCoin(W * 0.36, H * 0.54, -55);
+    } else {
+      pearls.push({
+        x: W * 0.68,
+        y: H * 0.48,
+        baseY: H * 0.48,
+        vx: -90,
+        r: 13,
+        phase: 0,
+        bobAmp: 14,
+        golden: false,
+      });
+    }
 
     closeMenuModals();
     titleOverlay.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
     gameoverOverlay.classList.add('hidden');
+    levelCompleteOverlay.classList.add('hidden');
     hudEl.classList.remove('hidden');
     metroHudEl.classList.remove('hidden');
     updateHud();
     audio.playTick(true);
+  }
+
+  function restartCurrentGame() {
+    startGame(runType);
   }
 
   function pauseGame() {
@@ -1134,6 +1168,9 @@
 
   function showTitle() {
     mode = 'title';
+    const previousRunType = runType;
+    runType = 'endless';
+    if (previousRunType !== runType) rebuildScenery();
     resetEntities();
     player.x = W * 0.5;
     player.y = H * 0.57;
@@ -1149,13 +1186,12 @@
     metroHudEl.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
     gameoverOverlay.classList.add('hidden');
+    levelCompleteOverlay.classList.add('hidden');
     titleOverlay.classList.remove('hidden');
     titleBest.textContent = bestScore.toLocaleString();
   }
 
-  function triggerGameOver() {
-    mode = 'gameover';
-    gameOverLock = 0.55;
+  function recordBestScore() {
     if (Math.floor(score) > bestScore) {
       bestScore = Math.floor(score);
       try {
@@ -1164,14 +1200,31 @@
         // Ignore storage errors
       }
     }
-    gameoverZone.textContent = `Signal Lost · ${currentLevel().name}`;
+    titleBest.textContent = bestScore.toLocaleString();
+  }
+
+  function triggerGameOver() {
+    mode = 'gameover';
+    gameOverLock = 0.55;
+    recordBestScore();
+    gameoverZone.textContent = runType === 'level1'
+      ? 'Signal Lost · Level 1'
+      : `Signal Lost · ${currentLevel().name}`;
     finalScore.textContent = Math.floor(score).toLocaleString();
     finalBest.textContent = bestScore.toLocaleString();
     finalDepth.textContent = `${Math.floor(depth)}m`;
     finalCombo.textContent = `x${maxCombo}`;
     finalPerfect.textContent = String(perfectBeats);
-    titleBest.textContent = bestScore.toLocaleString();
     gameoverOverlay.classList.remove('hidden');
+    metroHudEl.classList.add('hidden');
+  }
+
+  function triggerLevelComplete() {
+    mode = 'levelcomplete';
+    recordBestScore();
+    levelCompleteScore.textContent = Math.floor(score).toLocaleString();
+    levelCompleteCoins.textContent = String(coinCount);
+    levelCompleteOverlay.classList.remove('hidden');
     metroHudEl.classList.add('hidden');
   }
 
@@ -1423,7 +1476,7 @@
       return;
     }
 
-    if (mode === 'paused' || mode === 'gameover') {
+    if (mode === 'paused' || mode === 'gameover' || mode === 'levelcomplete') {
       updateParticles(dt);
       return;
     }
@@ -1596,30 +1649,36 @@
       spawnPlayerBubble(1, speed > 260);
     }
 
-    // Spawning scaled by selected level
-    pearlSpawnTimer -= dt;
-    if (pearlSpawnTimer <= 0) {
-      spawnPearl(Math.random() < 0.35 ? 'arc' : 'single');
-      pearlSpawnTimer = rand(1.45, 2.45) * lvl.pearlIntervalMult;
-    }
-
     coinSpawnTimer -= dt;
     if (coinSpawnTimer <= 0) {
       spawnCoin();
-      coinSpawnTimer = rand(5, 7.5);
+      coinSpawnTimer = runType === 'level1' ? rand(2.2, 3.2) : rand(5, 7.5);
+    }
+
+    // The first level keeps collectibles focused on its coin objective.
+    if (runType !== 'level1') {
+      pearlSpawnTimer -= dt;
+      if (pearlSpawnTimer <= 0) {
+        spawnPearl(Math.random() < 0.35 ? 'arc' : 'single');
+        pearlSpawnTimer = rand(1.45, 2.45) * lvl.pearlIntervalMult;
+      }
     }
 
     hazardSpawnTimer -= dt;
     if (hazardSpawnTimer <= 0) {
       spawnHazard();
       const diffScale = Math.max(0.58, 1 - depth / 1100);
-      hazardSpawnTimer = rand(1.1, 1.9) * diffScale * lvl.hazardIntervalMult;
+      hazardSpawnTimer = runType === 'level1'
+        ? rand(3.2, 4.5)
+        : rand(1.1, 1.9) * diffScale * lvl.hazardIntervalMult;
     }
 
-    gateSpawnTimer -= dt;
-    if (gateSpawnTimer <= 0) {
-      spawnGate();
-      gateSpawnTimer = rand(9, 13.5);
+    if (runType !== 'level1') {
+      gateSpawnTimer -= dt;
+      if (gateSpawnTimer <= 0) {
+        spawnGate();
+        gateSpawnTimer = rand(9, 13.5);
+      }
     }
 
     // Ambient beat rings
@@ -1734,6 +1793,11 @@
 
         audio.playCollect(combo);
         coins.splice(i, 1);
+        if (runType === 'level1' && coinCount >= LEVEL_ONE_COIN_TARGET) {
+          updateHud();
+          triggerLevelComplete();
+          return;
+        }
         continue;
       }
 
@@ -1750,9 +1814,12 @@
         h.y = H - 56 - h.r * 0.72;
       } else if (h.kind === 'angler') {
         const distToPlayer = Math.hypot(player.x - h.x, player.y - h.y);
-        h.chasing = distToPlayer < 260 && player.x < h.x + 20;
+        const chaseRange = runType === 'level1' ? 170 : 260;
+        h.chasing = distToPlayer < chaseRange && player.x < h.x + 20;
         if (h.chasing) {
-          const targetVy = clamp((player.y - h.y) * 1.9, -110, 110);
+          const chaseStrength = runType === 'level1' ? 1.1 : 1.9;
+          const chaseLimit = runType === 'level1' ? 70 : 110;
+          const targetVy = clamp((player.y - h.y) * chaseStrength, -chaseLimit, chaseLimit);
           h.vy += (targetVy - h.vy) * Math.min(1, dt * 4);
           h.y += h.vy * dt;
           h.x += h.vx * 0.25 * dt; // subtle lunge speed-up
@@ -3120,9 +3187,9 @@
       if (mode === 'playing' && !e.repeat) {
         player.jumpBuffer = 0.12;
       } else if (code === 'Space' && mode === 'title' && !isMenuModalOpen() && !isInteractiveFocus) {
-        startGame();
+        startGame('endless');
       } else if (code === 'Space' && mode === 'gameover' && gameOverLock <= 0 && !isInteractiveFocus) {
-        startGame();
+        restartCurrentGame();
       }
     }
 
@@ -3133,9 +3200,9 @@
     }
 
     if (code === 'Enter') {
-      if (mode === 'title' && !isMenuModalOpen() && !isInteractiveFocus) startGame();
+      if (mode === 'title' && !isMenuModalOpen() && !isInteractiveFocus) startGame('endless');
       else if (mode === 'paused' && !isInteractiveFocus) resumeGame();
-      else if (mode === 'gameover' && gameOverLock <= 0 && !isInteractiveFocus) startGame();
+      else if (mode === 'gameover' && gameOverLock <= 0 && !isInteractiveFocus) restartCurrentGame();
     }
   });
 
@@ -3193,7 +3260,8 @@
   });
 
   // Main Menu & Modal Buttons
-  btnStart.addEventListener('click', startGame);
+  btnStart.addEventListener('click', () => startGame('endless'));
+  btnLevel1.addEventListener('click', () => startGame('level1'));
   btnLevels.addEventListener('click', openLevelsModal);
   btnInstructions.addEventListener('click', openInstructionsModal);
 
@@ -3202,14 +3270,14 @@
     audio.playUiClick(400);
     closeMenuModals();
   });
-  btnLevelsPlay.addEventListener('click', startGame);
+  btnLevelsPlay.addEventListener('click', () => startGame('endless'));
 
   btnInstructionsBack.addEventListener('click', () => {
     audio.ensure();
     audio.playUiClick(400);
     closeMenuModals();
   });
-  btnInstructionsPlay.addEventListener('click', startGame);
+  btnInstructionsPlay.addEventListener('click', () => startGame('endless'));
 
   levelCards.forEach((card) => {
     card.addEventListener('click', () => {
@@ -3220,14 +3288,21 @@
   // In-game & Pause & Game Over Buttons
   btnPause.addEventListener('click', pauseGame);
   btnResume.addEventListener('click', resumeGame);
-  btnRestartPause.addEventListener('click', startGame);
+  btnRestartPause.addEventListener('click', restartCurrentGame);
   btnMenuPause.addEventListener('click', () => {
     audio.ensure();
     audio.playUiClick(430);
     showTitle();
   });
-  btnRetry.addEventListener('click', startGame);
+  btnRetry.addEventListener('click', restartCurrentGame);
   btnTitle.addEventListener('click', () => {
+    audio.ensure();
+    audio.playUiClick(430);
+    showTitle();
+  });
+  btnLevel1Retry.addEventListener('click', () => startGame('level1'));
+  btnLevel1Endless.addEventListener('click', () => startGame('endless'));
+  btnLevel1Title.addEventListener('click', () => {
     audio.ensure();
     audio.playUiClick(430);
     showTitle();

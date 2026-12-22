@@ -1350,6 +1350,9 @@
     if (mode !== 'playing') return;
     mode = 'paused';
     pauseOverlay.classList.remove('hidden');
+    audio.ensure();
+    audio.playUiClick(460);
+    btnResume.focus();
   }
 
   function resumeGame() {
@@ -1358,6 +1361,7 @@
     audio.playUiClick(580);
     mode = 'playing';
     pauseOverlay.classList.add('hidden');
+    btnPause.focus();
   }
 
   function showTitle() {
@@ -1534,6 +1538,7 @@
 
   // Update Loop
   function update(dt) {
+    if (mode === 'paused') return;
     time += dt;
     if (mode === 'playing') {
       elapsedSeconds += dt;
@@ -1702,7 +1707,7 @@
       return;
     }
 
-    if (mode === 'paused' || mode === 'gameover' || mode === 'levelcomplete') {
+    if (mode === 'gameover' || mode === 'levelcomplete') {
       updateParticles(dt);
       return;
     }
@@ -2525,13 +2530,27 @@
 
     // Pulsing carved rune pips along the slab front
     ctx.globalAlpha = 1;
+    const glintProgress = (time * 0.18 + plat.bobPhase / (Math.PI * 2)) % 1;
+    const glintX = plat.x - halfW + 14 + glintProgress * (plat.w - 28);
+    const glint = ctx.createLinearGradient(glintX - 20, 0, glintX + 20, 0);
+    glint.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    glint.addColorStop(0.5, 'rgba(239, 255, 254, 0.82)');
+    glint.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.strokeStyle = glint;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(glintX - 20, plat.y + 1);
+    ctx.lineTo(glintX + 20, plat.y + 1);
+    ctx.stroke();
+
     const runeCount = 5;
     for (let i = 0; i < runeCount; i++) {
       const rx = plat.x - halfW * 0.56 + (i / (runeCount - 1)) * (halfW * 1.12);
       const ry = plat.y + plat.h * 0.56;
-      ctx.fillStyle = `rgba(${pal.runeColor}, ${0.38 + pulse * 0.42})`;
+      const runePulse = 0.34 + pulse * 0.34 + Math.max(0, Math.sin(time * 2.4 + i * 0.85 + plat.bobPhase)) * 0.24;
+      ctx.fillStyle = `rgba(${pal.runeColor}, ${runePulse})`;
       ctx.beginPath();
-      ctx.arc(rx, ry, 2.3 + plat.glow * 1.2, 0, Math.PI * 2);
+      ctx.arc(rx, ry, 2.1 + plat.glow * 1.2 + runePulse * 0.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -2619,6 +2638,16 @@
     ctx.fillStyle = surfaceGrad;
     ctx.fillRect(0, 0, W, H * 0.72);
 
+    // Slow drifting light pools add depth beneath the water surface.
+    const glowX = W * (0.5 + Math.sin(time * 0.12) * 0.22);
+    const glowY = H * (0.34 + Math.cos(time * 0.16) * 0.08);
+    const waterGlow = ctx.createRadialGradient(glowX, glowY, 8, glowX, glowY, Math.max(W, H) * 0.62);
+    waterGlow.addColorStop(0, `rgba(${pal.caustic}, 0.075)`);
+    waterGlow.addColorStop(0.42, `rgba(${pal.ray}, 0.025)`);
+    waterGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = waterGlow;
+    ctx.fillRect(0, 0, W, H);
+
     // Animated water surface waves & shimmering caustics
     drawWaterSurface(pal);
     drawCaustics(pal);
@@ -2627,11 +2656,12 @@
     ctx.save();
     for (const ray of godRays) {
       const sway = Math.sin(time * ray.speed + ray.swayOffset) * 34;
+      const shimmer = 0.84 + Math.sin(time * 0.72 + ray.swayOffset) * 0.16;
       const topX = ray.x + sway;
       const botX = topX + 95 + sway * 0.5;
       const grad = ctx.createLinearGradient(topX, 0, botX, H * 0.85);
-      grad.addColorStop(0, `rgba(${pal.ray}, ${ray.alpha * 1.45})`);
-      grad.addColorStop(0.6, `rgba(${pal.ray}, ${ray.alpha * 0.42})`);
+      grad.addColorStop(0, `rgba(${pal.ray}, ${ray.alpha * 1.45 * shimmer})`);
+      grad.addColorStop(0.6, `rgba(${pal.ray}, ${ray.alpha * 0.42 * shimmer})`);
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -2721,8 +2751,11 @@
     // Multi-layered shimmering rising bubbles
     for (const b of bubbles) {
       ctx.save();
-      const squash = b.tier === 'hero' ? 1 + Math.sin(time * 4.5 + b.wobble) * 0.08 : 1;
-      ctx.translate(b.x, b.y);
+      const shimmer = Math.sin(time * 3.2 + b.wobble);
+      const squash = b.tier === 'hero' ? 1 + shimmer * 0.075 : 1 + shimmer * 0.025;
+      const bob = Math.sin(time * 2.1 + b.wobble) * Math.min(1.6, b.r * 0.12);
+      ctx.translate(b.x + bob, b.y);
+      ctx.rotate(Math.sin(time * 0.85 + b.wobble) * 0.025);
       ctx.scale(squash, 1 / squash);
 
       ctx.strokeStyle = `rgba(185, 250, 255, ${b.alpha})`;
@@ -2745,7 +2778,8 @@
       // Crisp specular reflection dot
       ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, b.alpha * 1.3)})`;
       ctx.beginPath();
-      ctx.arc(-b.r * 0.32, -b.r * 0.32, b.r * 0.27, 0, Math.PI * 2);
+      const glintDrift = Math.sin(time * 1.4 + b.wobble) * b.r * 0.12;
+      ctx.arc(-b.r * 0.32 + glintDrift, -b.r * 0.32, b.r * 0.27, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -2874,9 +2908,14 @@
 
   function drawHazard(h) {
     ctx.save();
-    ctx.translate(h.x, h.y);
+    const isLivingHazard =
+      h.kind === 'angler' || h.kind === 'seeker' || h.kind === 'jelly' ||
+      h.kind === 'electric' || h.kind === 'crystal' || h.kind === 'vortex';
+    const enemyBob = isLivingHazard ? Math.sin(time * 2.5 + h.phase) * 1.8 : 0;
+    const breath = isLivingHazard ? 1 + Math.sin(time * 2.8 + h.phase) * 0.025 : 1;
+    ctx.translate(h.x, h.y + enemyBob);
     const beatScale = 1 + h.pulseBoost * 0.14;
-    ctx.scale(beatScale, beatScale);
+    ctx.scale(beatScale * breath, beatScale / breath);
 
     if (h.kind === 'mine') {
       ctx.rotate(h.rot);
@@ -3177,16 +3216,20 @@
 
   function drawPlayer() {
     ctx.save();
-    ctx.translate(player.x, player.y);
+    const movingHoriz = Math.abs(player.vx) > 16;
+    const bobAmount = player.grounded ? (movingHoriz ? 0.7 : 1.2) : 1.6;
+    const visualBob = Math.sin(time * (movingHoriz ? 6.5 : 2.6) + player.walkPhase) * bobAmount;
+    const breathing = 1 + Math.sin(time * 2.7 + player.propPhase * 0.12) * (movingHoriz ? 0.008 : 0.018);
+    ctx.translate(player.x, player.y + visualBob);
 
     if (player.invuln > 0 && mode === 'playing') {
       if (Math.floor(time * 16) % 2 === 0) ctx.globalAlpha = 0.58;
     }
 
-    ctx.rotate(player.angle);
-    ctx.scale(player.facing * (player.squashX || 1), player.squashY || 1);
+    const swimTilt = player.grounded ? Math.sin(time * 1.8) * 0.012 : clamp(player.vy * 0.00004, -0.035, 0.035);
+    ctx.rotate(player.angle + swimTilt);
+    ctx.scale(player.facing * (player.squashX || 1), (player.squashY || 1) * breathing);
 
-    const movingHoriz = Math.abs(player.vx) > 16;
     const legSwing = player.grounded
       ? movingHoriz
         ? Math.sin(player.walkPhase) * 8.5
@@ -3213,12 +3256,13 @@
     ctx.fill();
 
     // Soft bioluminescent aura
-    const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, 48 + player.glow * 18);
+    const auraRadius = (48 + player.glow * 18) * (1 + Math.sin(time * 2.4 + player.propPhase * 0.12) * 0.035);
+    const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, auraRadius);
     aura.addColorStop(0, `rgba(92, 242, 226, ${0.22 + player.glow * 0.28})`);
     aura.addColorStop(1, 'rgba(92, 242, 226, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(0, 0, 48 + player.glow * 18, 0, Math.PI * 2);
+    ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
     ctx.fill();
 
     // Back oxygen tank
@@ -3313,7 +3357,8 @@
     // Visor specular glint
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.beginPath();
-    ctx.ellipse(7.5, -13.5, 3, 1.6, -0.45, 0, Math.PI * 2);
+    const visorGlint = 7.5 + Math.sin(time * 1.6 + player.propPhase * 0.08) * 1.1;
+    ctx.ellipse(visorGlint, -13.5, 3, 1.6, -0.45, 0, Math.PI * 2);
     ctx.fill();
 
     // Top metronome antenna beacon
@@ -3680,7 +3725,10 @@
   // In-game & Pause & Game Over Buttons
   btnPause.addEventListener('click', pauseGame);
   btnResume.addEventListener('click', resumeGame);
-  btnRestartPause.addEventListener('click', restartCurrentGame);
+  btnRestartPause.addEventListener('click', () => {
+    restartCurrentGame();
+    btnPause.focus();
+  });
   btnMenuPause.addEventListener('click', () => {
     audio.ensure();
     audio.playUiClick(430);

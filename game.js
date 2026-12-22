@@ -15,6 +15,8 @@
   const pauseOverlay = document.getElementById('pause-overlay');
   const gameoverOverlay = document.getElementById('gameover-overlay');
   const levelCompleteOverlay = document.getElementById('level-complete-overlay');
+  const levelCompleteTitle = document.getElementById('level-complete-title');
+  const levelCompleteSubtitle = document.getElementById('level-complete-subtitle');
 
   const hudScore = document.getElementById('hud-score');
   const hudCoins = document.getElementById('hud-coins');
@@ -46,6 +48,7 @@
 
   const btnStart = document.getElementById('btn-start');
   const btnLevel1 = document.getElementById('btn-level1');
+  const btnLevel2 = document.getElementById('btn-level2');
   const btnLevels = document.getElementById('btn-levels');
   const btnInstructions = document.getElementById('btn-instructions');
   const btnSoundMenu = document.getElementById('btn-sound-menu');
@@ -65,9 +68,10 @@
   const btnMenuPause = document.getElementById('btn-menu-pause');
   const btnRetry = document.getElementById('btn-retry');
   const btnTitle = document.getElementById('btn-title');
-  const btnLevel1Retry = document.getElementById('btn-level1-retry');
-  const btnLevel1Endless = document.getElementById('btn-level1-endless');
-  const btnLevel1Title = document.getElementById('btn-level1-title');
+  const btnStageRetry = document.getElementById('btn-stage-retry');
+  const btnLevelCompleteNext = document.getElementById('btn-level-complete-next');
+  const btnLevelCompleteEndless = document.getElementById('btn-level-complete-endless');
+  const btnLevelCompleteTitle = document.getElementById('btn-level-complete-title');
 
   const muteButtons = [
     document.getElementById('btn-mute-hud'),
@@ -191,16 +195,20 @@
   const BEST_KEY = 'abyssal_metronome_best_v1';
   const LEVEL_KEY = 'abyssal_metronome_level_v1';
   const MUTE_KEY = 'abyssal_metronome_muted_v1';
+  const LEVEL_TWO_UNLOCK_KEY = 'abyssal_metronome_level2_unlocked_v1';
   const LEVEL_ONE_COIN_TARGET = 5;
+  const LEVEL_TWO_COIN_TARGET = 8;
 
   let bestScore = 0;
   let selectedLevelId = 'twilight';
   let runType = 'endless';
+  let level2Unlocked = false;
   let savedMuted = false;
   try {
     bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
     const lvl = localStorage.getItem(LEVEL_KEY);
     if (lvl && LEVELS[lvl]) selectedLevelId = lvl;
+    level2Unlocked = localStorage.getItem(LEVEL_TWO_UNLOCK_KEY) === '1';
     savedMuted = localStorage.getItem(MUTE_KEY) === '1';
   } catch {
     // Ignore storage access errors
@@ -208,7 +216,15 @@
 
   function currentLevel() {
     if (runType === 'level1') return LEVELS.reef;
+    if (runType === 'level2') return LEVELS.hadal;
     return LEVELS[selectedLevelId] || LEVELS.twilight;
+  }
+
+  function updateLevel2UnlockUi() {
+    btnLevel2.disabled = !level2Unlocked;
+    btnLevel2.setAttribute('aria-disabled', String(!level2Unlocked));
+    btnLevel2.textContent = level2Unlocked ? 'Level 2 · 8 Coins' : 'Level 2 · Locked';
+    btnLevel2.title = level2Unlocked ? 'Play Level 2' : 'Complete Level 1 to unlock';
   }
 
   titleBest.textContent = bestScore.toLocaleString();
@@ -705,6 +721,12 @@
       { fx: 0.60, fy: 0.81, w: Math.min(220, Math.max(165, W * 0.18)), pillar: true, moveType: 'static', range: 0, speed: 0 },
       { fx: 0.83, fy: 0.72, w: Math.min(220, Math.max(165, W * 0.18)), pillar: true, moveType: 'static', range: 0, speed: 0 },
       { fx: 0.50, fy: 0.61, w: 150, pillar: false, moveType: 'horizontal', range: Math.min(38, W * 0.035), speed: 0.45 },
+    ] : runType === 'level2' ? [
+      { fx: 0.12, fy: 0.82, w: 124, pillar: true, moveType: 'static', range: 0, speed: 0 },
+      { fx: 0.30, fy: 0.69, w: 120, pillar: false, moveType: 'horizontal', range: Math.min(120, W * 0.1), speed: 1.35 },
+      { fx: 0.49, fy: 0.78, w: 118, pillar: false, moveType: 'vertical', range: 82, speed: 1.75 },
+      { fx: 0.69, fy: 0.62, w: 116, pillar: false, moveType: 'horizontal', range: Math.min(130, W * 0.11), speed: 1.65 },
+      { fx: 0.88, fy: 0.79, w: 124, pillar: true, moveType: 'static', range: 0, speed: 0 },
     ] : [
       // Static grounded pillar platforms
       { fx: 0.14, fy: 0.8, w: Math.min(180, Math.max(120, W * 0.14)), pillar: true, moveType: 'static', range: 0, speed: 0 },
@@ -714,7 +736,9 @@
       { fx: 0.31, fy: 0.65, w: 132, pillar: false, moveType: 'horizontal', range: Math.min(95, W * 0.08), speed: 0.85 },
       { fx: 0.7, fy: 0.62, w: 128, pillar: false, moveType: 'vertical', range: 52, speed: 1.25 },
     ];
-    if (runType !== 'level1' && W >= 900) {
+    if (runType === 'level2' && W >= 900) {
+      platConfigs.push({ fx: 0.52, fy: 0.47, w: 108, pillar: false, moveType: 'vertical', range: 68, speed: 2.1 });
+    } else if (runType === 'endless' && W >= 900) {
       platConfigs.push({ fx: 0.5, fy: 0.48, w: 118, pillar: false, moveType: 'horizontal', range: Math.min(140, W * 0.11), speed: 1.65 });
     }
     platConfigs.forEach((cfg, idx) => {
@@ -968,9 +992,11 @@
     const roll = Math.random();
     const kind = runType === 'level1'
       ? roll < 0.42 ? 'mine' : roll < 0.76 ? 'jelly' : 'angler'
-      : roll < 0.30 ? 'mine' : roll < 0.56 ? 'jelly' : roll < 0.78 ? 'urchin' : 'angler';
+      : runType === 'level2'
+        ? roll < 0.2 ? 'mine' : roll < 0.36 ? 'jelly' : roll < 0.52 ? 'urchin' : roll < 0.74 ? 'angler' : roll < 0.88 ? 'crystal' : 'electric'
+        : roll < 0.30 ? 'mine' : roll < 0.56 ? 'jelly' : roll < 0.78 ? 'urchin' : 'angler';
     const difficulty = Math.min(1, depth / 600);
-    const hazardSpeedMult = lvl.hazardSpeedMult * (runType === 'level1' ? 0.72 : 1);
+    const hazardSpeedMult = lvl.hazardSpeedMult * (runType === 'level1' ? 0.72 : runType === 'level2' ? 1.15 : 1);
 
     if (kind === 'urchin') {
       const r = rand(17, 22);
@@ -1019,11 +1045,11 @@
       y,
       baseY: y,
       vx: -(rand(96, 148) + difficulty * 65) * hazardSpeedMult,
-      r: kind === 'mine' ? rand(18, 25) : rand(17, 23),
+      r: kind === 'crystal' ? rand(20, 26) : kind === 'electric' ? rand(18, 23) : kind === 'mine' ? rand(18, 25) : rand(17, 23),
       phase: Math.random() * Math.PI * 2,
       rot: Math.random() * Math.PI * 2,
       rotSpeed: rand(-1.2, 1.2),
-      swayAmp: kind === 'jelly' ? rand(32, 62) : rand(8, 20),
+      swayAmp: kind === 'jelly' ? rand(32, 62) : kind === 'crystal' ? rand(24, 44) : kind === 'electric' ? rand(18, 34) : rand(8, 20),
       pulseBoost: 0,
     });
   }
@@ -1046,9 +1072,12 @@
     hudCoins.textContent = String(coinCount);
     hudCombo.textContent = `x${combo}`;
     comboPill.classList.toggle('hot', combo >= 3);
-    hudLevel.textContent = runType === 'level1' ? 'Level 1' : currentLevel().name;
-    hudObjective.classList.toggle('hidden', runType !== 'level1');
-    hudObjectiveText.textContent = `Collect ${coinCount}/${LEVEL_ONE_COIN_TARGET}`;
+    const objectiveTarget = runType === 'level1'
+      ? LEVEL_ONE_COIN_TARGET
+      : runType === 'level2' ? LEVEL_TWO_COIN_TARGET : 0;
+    hudLevel.textContent = runType === 'level1' ? 'Level 1' : runType === 'level2' ? 'Level 2' : currentLevel().name;
+    hudObjective.classList.toggle('hidden', objectiveTarget === 0);
+    if (objectiveTarget > 0) hudObjectiveText.textContent = `Collect ${coinCount}/${objectiveTarget}`;
     hudDepth.textContent = `${Math.floor(depth)}m`;
     hudBpm.textContent = `${Math.round(metro.bpm)}`;
 
@@ -1071,12 +1100,13 @@
     particles = [];
     popups = [];
     pearlSpawnTimer = 0.6;
-    coinSpawnTimer = runType === 'level1' ? 2.1 : 2.5;
-    hazardSpawnTimer = runType === 'level1' ? 3.5 : 1.65;
+    coinSpawnTimer = runType === 'level1' ? 2.1 : runType === 'level2' ? 1.6 : 2.5;
+    hazardSpawnTimer = runType === 'level1' ? 3.5 : runType === 'level2' ? 1.25 : 1.65;
     gateSpawnTimer = 9.5;
   }
 
   function startGame(nextRunType = 'endless') {
+    if (nextRunType === 'level2' && !level2Unlocked) return;
     const previousRunType = runType;
     runType = nextRunType;
     const lvl = currentLevel();
@@ -1122,8 +1152,8 @@
     player.glow = 0.7;
 
     resetEntities();
-    if (runType === 'level1') {
-      spawnCoin(W * 0.36, H * 0.54, -55);
+    if (runType === 'level1' || runType === 'level2') {
+      spawnCoin(W * 0.36, H * 0.54, runType === 'level1' ? -55 : -85);
     } else {
       pearls.push({
         x: W * 0.68,
@@ -1209,7 +1239,7 @@
     recordBestScore();
     gameoverZone.textContent = runType === 'level1'
       ? 'Signal Lost · Level 1'
-      : `Signal Lost · ${currentLevel().name}`;
+      : runType === 'level2' ? 'Signal Lost · Level 2' : `Signal Lost · ${currentLevel().name}`;
     finalScore.textContent = Math.floor(score).toLocaleString();
     finalBest.textContent = bestScore.toLocaleString();
     finalDepth.textContent = `${Math.floor(depth)}m`;
@@ -1219,11 +1249,24 @@
     metroHudEl.classList.add('hidden');
   }
 
-  function triggerLevelComplete() {
+  function triggerStageComplete() {
     mode = 'levelcomplete';
     recordBestScore();
+    if (runType === 'level1' && !level2Unlocked) {
+      level2Unlocked = true;
+      try {
+        localStorage.setItem(LEVEL_TWO_UNLOCK_KEY, '1');
+      } catch {
+        // Keep the unlock for this session if storage is unavailable.
+      }
+      updateLevel2UnlockUi();
+    }
+    levelCompleteTitle.textContent = runType === 'level1' ? 'Level 1 Cleared!' : 'Level 2 Cleared!';
+    levelCompleteSubtitle.textContent = `You collected ${coinCount} abyssal coins.`;
     levelCompleteScore.textContent = Math.floor(score).toLocaleString();
     levelCompleteCoins.textContent = String(coinCount);
+    btnStageRetry.textContent = `Replay Level ${runType === 'level1' ? '1' : '2'}`;
+    btnLevelCompleteNext.classList.toggle('hidden', runType !== 'level1');
     levelCompleteOverlay.classList.remove('hidden');
     metroHudEl.classList.add('hidden');
   }
@@ -1652,11 +1695,13 @@
     coinSpawnTimer -= dt;
     if (coinSpawnTimer <= 0) {
       spawnCoin();
-      coinSpawnTimer = runType === 'level1' ? rand(2.2, 3.2) : rand(5, 7.5);
+      coinSpawnTimer = runType === 'level1'
+        ? rand(2.2, 3.2)
+        : runType === 'level2' ? rand(1.7, 2.4) : rand(5, 7.5);
     }
 
-    // The first level keeps collectibles focused on its coin objective.
-    if (runType !== 'level1') {
+    // Stages keep collectibles focused on their coin objective.
+    if (runType === 'endless') {
       pearlSpawnTimer -= dt;
       if (pearlSpawnTimer <= 0) {
         spawnPearl(Math.random() < 0.35 ? 'arc' : 'single');
@@ -1670,10 +1715,12 @@
       const diffScale = Math.max(0.58, 1 - depth / 1100);
       hazardSpawnTimer = runType === 'level1'
         ? rand(3.2, 4.5)
-        : rand(1.1, 1.9) * diffScale * lvl.hazardIntervalMult;
+        : runType === 'level2'
+          ? rand(1.25, 1.8) * lvl.hazardIntervalMult
+          : rand(1.1, 1.9) * diffScale * lvl.hazardIntervalMult;
     }
 
-    if (runType !== 'level1') {
+    if (runType === 'endless') {
       gateSpawnTimer -= dt;
       if (gateSpawnTimer <= 0) {
         spawnGate();
@@ -1793,9 +1840,12 @@
 
         audio.playCollect(combo);
         coins.splice(i, 1);
-        if (runType === 'level1' && coinCount >= LEVEL_ONE_COIN_TARGET) {
+        const objectiveTarget = runType === 'level1'
+          ? LEVEL_ONE_COIN_TARGET
+          : runType === 'level2' ? LEVEL_TWO_COIN_TARGET : 0;
+        if (objectiveTarget > 0 && coinCount >= objectiveTarget) {
           updateHud();
-          triggerLevelComplete();
+          triggerStageComplete();
           return;
         }
         continue;
@@ -1814,11 +1864,11 @@
         h.y = H - 56 - h.r * 0.72;
       } else if (h.kind === 'angler') {
         const distToPlayer = Math.hypot(player.x - h.x, player.y - h.y);
-        const chaseRange = runType === 'level1' ? 170 : 260;
+        const chaseRange = runType === 'level1' ? 170 : runType === 'level2' ? 360 : 260;
         h.chasing = distToPlayer < chaseRange && player.x < h.x + 20;
         if (h.chasing) {
-          const chaseStrength = runType === 'level1' ? 1.1 : 1.9;
-          const chaseLimit = runType === 'level1' ? 70 : 110;
+          const chaseStrength = runType === 'level1' ? 1.1 : runType === 'level2' ? 2.5 : 1.9;
+          const chaseLimit = runType === 'level1' ? 70 : runType === 'level2' ? 160 : 110;
           const targetVy = clamp((player.y - h.y) * chaseStrength, -chaseLimit, chaseLimit);
           h.vy += (targetVy - h.vy) * Math.min(1, dt * 4);
           h.y += h.vy * dt;
@@ -1828,7 +1878,8 @@
         }
         h.y = clamp(h.y, 96, H - 110);
       } else {
-        h.y = h.baseY + Math.sin(time * (h.kind === 'jelly' ? 2.4 : 1.3) + h.phase) * h.swayAmp;
+        const swaySpeed = h.kind === 'jelly' ? 2.4 : h.kind === 'electric' ? 3.2 : h.kind === 'crystal' ? 1.8 : 1.3;
+        h.y = h.baseY + Math.sin(time * swaySpeed + h.phase) * h.swayAmp;
       }
       h.rot += h.rotSpeed * dt;
       h.pulseBoost = Math.max(0, h.pulseBoost - dt * 3.5);
@@ -2768,6 +2819,63 @@
       ctx.beginPath();
       ctx.arc(lureX, lureY, 3.4, 0, Math.PI * 2);
       ctx.fill();
+    } else if (h.kind === 'crystal') {
+      ctx.rotate(h.rot);
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, h.r * 2);
+      glow.addColorStop(0, 'rgba(92, 242, 226, 0.62)');
+      glow.addColorStop(1, 'rgba(92, 242, 226, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r * 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      const crystal = ctx.createLinearGradient(-h.r, -h.r, h.r, h.r);
+      crystal.addColorStop(0, '#e6fffb');
+      crystal.addColorStop(0.42, '#5cf2e2');
+      crystal.addColorStop(1, '#176a89');
+      ctx.fillStyle = crystal;
+      ctx.strokeStyle = '#c4fff7';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -h.r * 1.4);
+      ctx.lineTo(h.r * 0.72, -h.r * 0.25);
+      ctx.lineTo(h.r * 0.48, h.r * 0.95);
+      ctx.lineTo(-h.r * 0.38, h.r * 1.1);
+      ctx.lineTo(-h.r * 0.78, -h.r * 0.42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+      ctx.beginPath();
+      ctx.moveTo(0, -h.r * 1.2);
+      ctx.lineTo(-h.r * 0.12, h.r * 0.72);
+      ctx.stroke();
+    } else if (h.kind === 'electric') {
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, h.r * 2.2);
+      glow.addColorStop(0, 'rgba(198, 126, 255, 0.72)');
+      glow.addColorStop(1, 'rgba(92, 242, 226, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#9cf8ff';
+      ctx.lineWidth = 2;
+      for (let arc = 0; arc < 4; arc++) {
+        const start = time * 2 + arc * Math.PI * 0.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r * 1.25, start, start + 0.72);
+        ctx.stroke();
+      }
+
+      const orb = ctx.createRadialGradient(-h.r * 0.3, -h.r * 0.35, 1, 0, 0, h.r);
+      orb.addColorStop(0, '#ffffff');
+      orb.addColorStop(0.42, '#8af7ff');
+      orb.addColorStop(1, '#6140bd');
+      ctx.fillStyle = orb;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r * 0.82, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       const glow = ctx.createRadialGradient(0, -2, 2, 0, 0, h.r * 2.1);
       glow.addColorStop(0, `rgba(216, 124, 255, ${0.42 + h.pulseBoost * 0.2})`);
@@ -3262,6 +3370,9 @@
   // Main Menu & Modal Buttons
   btnStart.addEventListener('click', () => startGame('endless'));
   btnLevel1.addEventListener('click', () => startGame('level1'));
+  btnLevel2.addEventListener('click', () => {
+    if (level2Unlocked) startGame('level2');
+  });
   btnLevels.addEventListener('click', openLevelsModal);
   btnInstructions.addEventListener('click', openInstructionsModal);
 
@@ -3300,9 +3411,10 @@
     audio.playUiClick(430);
     showTitle();
   });
-  btnLevel1Retry.addEventListener('click', () => startGame('level1'));
-  btnLevel1Endless.addEventListener('click', () => startGame('endless'));
-  btnLevel1Title.addEventListener('click', () => {
+  btnStageRetry.addEventListener('click', restartCurrentGame);
+  btnLevelCompleteNext.addEventListener('click', () => startGame('level2'));
+  btnLevelCompleteEndless.addEventListener('click', () => startGame('endless'));
+  btnLevelCompleteTitle.addEventListener('click', () => {
     audio.ensure();
     audio.playUiClick(430);
     showTitle();
@@ -3318,6 +3430,7 @@
 
   // Initialize
   updateMuteIcons();
+  updateLevel2UnlockUi();
   applyLevelSelection(selectedLevelId, false);
   resize();
   showTitle();

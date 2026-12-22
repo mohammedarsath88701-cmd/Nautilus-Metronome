@@ -153,9 +153,13 @@
               <span>Instructions</span>
             </button>
 
-            <button id="btn-level1" class="menu-btn menu-btn-wide" type="button"
+            <button id="btn-level1" class="menu-btn" type="button"
               title="Play the easy first level and collect five coins">
-              <span>Level 1 · Collect 5 Coins</span>
+              <span>Level 1 · 5 Coins</span>
+            </button>
+            <button id="btn-level2" class="menu-btn" type="button" disabled aria-disabled="true"
+              title="Complete Level 1 to unlock">
+              Level 2 · Locked
             </button>
 
             <button id="btn-sound-menu" class="menu-btn menu-btn-wide sound-btn" type="button" aria-pressed="false">
@@ -295,6 +299,7 @@
               <li><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>Space</kbd> — Jump (Double Jump!)</li>
               <li><kbd>Click</kbd> / <kbd>E</kbd> / <kbd>Shift</kbd> — Emit Sonar Pulse</li>
               <li><strong>Level 1 objective:</strong> collect five coins to complete the stage.</li>
+              <li><strong>Level 2 unlocks after Level 1:</strong> watch for crystal shards and electric orbs.</li>
               <li><kbd>P</kbd> / <kbd>Esc</kbd> — Pause or close menu</li>
               <li><kbd>M</kbd> — Toggle sound on/off</li>
             </ul>
@@ -436,7 +441,7 @@
         <span class="rivet br" aria-hidden="true"></span>
         <p class="eyebrow">Stage Complete</p>
         <h2 id="level-complete-title">Level 1 Cleared!</h2>
-        <p class="modal-sub">You collected all five abyssal coins.</p>
+        <p id="level-complete-subtitle" class="modal-sub">You collected all five abyssal coins.</p>
         <div class="summary-grid">
           <div class="summary-item">
             <span class="summary-label">Score</span>
@@ -448,11 +453,12 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button id="btn-level1-retry" class="primary-btn small" type="button">
+          <button id="btn-stage-retry" class="primary-btn small" type="button">
             <span class="btn-label">Replay Level 1</span>
           </button>
-          <button id="btn-level1-endless" class="secondary-btn" type="button">Endless Mode</button>
-          <button id="btn-level1-title" class="secondary-btn" type="button">Main Menu</button>
+          <button id="btn-level-complete-next" class="primary-btn small hidden" type="button">Play Level 2</button>
+          <button id="btn-level-complete-endless" class="secondary-btn" type="button">Endless Mode</button>
+          <button id="btn-level-complete-title" class="secondary-btn" type="button">Main Menu</button>
         </div>
       </div>
     </section>

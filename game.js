@@ -295,6 +295,7 @@
     muted: savedMuted,
     ambientGain: null,
     masterGain: null,
+    ambientTimer: null,
     ensure() {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -332,6 +333,8 @@
       const osc2 = this.ctx.createOscillator();
       const filter = this.ctx.createBiquadFilter();
       const gain = this.ctx.createGain();
+      const currentLfo = this.ctx.createOscillator();
+      const currentDepth = this.ctx.createGain();
 
       osc1.type = 'sine';
       osc1.frequency.setValueAtTime(55, now);
@@ -339,18 +342,86 @@
       osc2.frequency.setValueAtTime(82.41, now);
 
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(160, now);
+      filter.frequency.setValueAtTime(190, now);
 
-      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.setValueAtTime(0.035, now);
+      currentLfo.type = 'sine';
+      currentLfo.frequency.setValueAtTime(0.07, now);
+      currentDepth.gain.setValueAtTime(70, now);
 
       osc1.connect(filter);
       osc2.connect(filter);
+      currentLfo.connect(currentDepth);
+      currentDepth.connect(filter.frequency);
       filter.connect(gain);
       gain.connect(this.masterGain);
 
       osc1.start();
       osc2.start();
+      currentLfo.start();
       this.ambientGain = gain;
+
+      const notes = [146.83, 174.61, 196, 220, 261.63, 220, 196, 174.61, 130.81];
+      let noteIndex = 0;
+      const playNextNote = () => {
+        if (!this.ctx || this.ctx.state === 'closed') return;
+        if (!this.muted && this.ctx.state === 'running') {
+          this.playTone(notes[noteIndex % notes.length], 1.9, 0.035);
+          this.playTone(notes[noteIndex % notes.length] * 1.5, 1.3, 0.009, 'sine', 0.08);
+        }
+        noteIndex += 1;
+        this.ambientTimer = window.setTimeout(playNextNote, 2300);
+      };
+      this.ambientTimer = window.setTimeout(playNextNote, 650);
+    },
+    playTone(freq, duration, volume, waveform = 'sine', delay = 0, endFreq = freq) {
+      if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+      const start = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = waveform;
+      osc.frequency.setValueAtTime(freq, start);
+      if (endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(endFreq, start + duration * 0.75);
+      }
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.025, duration * 0.2));
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    },
+    playJump(isDoubleJump = false) {
+      this.playTone(isDoubleJump ? 480 : 330, 0.2, 0.11, 'sine', 0, isDoubleJump ? 760 : 540);
+      this.playTone(isDoubleJump ? 220 : 165, 0.16, 0.045, 'triangle', 0.02, 320);
+    },
+    playCoin(combo) {
+      const notes = [659.25, 783.99, 880, 987.77, 1174.66, 1318.51];
+      const note = notes[Math.min(combo, notes.length - 1)];
+      this.playTone(note, 0.2, 0.13, 'sine', 0, note * 1.24);
+      this.playTone(note * 1.5, 0.25, 0.055, 'sine', 0.035, note * 1.75);
+    },
+    playEnemyHit() {
+      this.playTone(180, 0.34, 0.2, 'triangle', 0, 58);
+      this.playTone(112, 0.26, 0.08, 'sine', 0.04, 52);
+    },
+    playEnemyStomp() {
+      this.playTone(260, 0.15, 0.13, 'triangle', 0, 95);
+      this.playTone(620, 0.18, 0.075, 'sine', 0.035, 310);
+    },
+    playWin() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((note, index) => {
+        this.playTone(note, 0.55, 0.12, 'sine', index * 0.13);
+      });
+      this.playTone(523.25, 0.85, 0.06, 'sine', 0.42);
+      this.playTone(659.25, 0.85, 0.06, 'sine', 0.42);
+    },
+    playGameOver() {
+      [392, 311.13, 233.08].forEach((note, index) => {
+        this.playTone(note, 0.58, 0.13, 'triangle', index * 0.17, note * 0.76);
+      });
+      this.playTone(116.54, 0.8, 0.1, 'sine', 0.2, 58.27);
     },
     playUiClick(freq = 510) {
       if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
@@ -464,25 +535,6 @@
       gain.connect(this.masterGain);
       osc.start(now);
       osc.stop(now + 0.22);
-    },
-    playHit() {
-      if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(140, now);
-      osc.frequency.exponentialRampToValueAtTime(42, now + 0.34);
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(380, now);
-      gain.gain.setValueAtTime(0.32, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.38);
     },
   };
 
@@ -1322,6 +1374,7 @@
   function triggerGameOver() {
     mode = 'gameover';
     gameOverLock = 0.55;
+    audio.playGameOver();
     recordBestScore();
     gameoverZone.textContent = runType === 'level1'
       ? 'Signal Lost · Level 1'
@@ -1339,6 +1392,7 @@
 
   function triggerStageComplete() {
     mode = 'levelcomplete';
+    audio.playWin();
     recordBestScore();
     if (runType === 'level1' && !level2Unlocked) {
       level2Unlocked = true;
@@ -1685,7 +1739,7 @@
       player.squashX = 0.78;
       player.squashY = 1.25;
       spawnPlayerBubble(isFirstJump ? 6 : 9, true);
-      audio.playUiClick(isFirstJump ? 420 : 540);
+      audio.playJump(!isFirstJump);
     }
 
     // Tuned underwater gravity: lighter apex hang-time, snappier fall
@@ -1891,7 +1945,7 @@
         maxCombo = Math.max(maxCombo, combo);
         const pts = Math.round(150 * combo * lvl.scoreMult);
         score += pts;
-        audio.playCollect(combo);
+        audio.playCoin(combo);
         spawnParticles(g.x, g.y, 18, '#ffd98a', 70, 210, 0.7);
         addPopup(g.x, g.y - 24, `GATE +${pts}`, '#ffd98a', 1.2);
       }
@@ -2018,7 +2072,7 @@
           player.squashX = 1.24;
           player.squashY = 0.76;
           shakeMag = Math.max(shakeMag, 5);
-          audio.playShatter();
+          audio.playEnemyStomp();
           spawnParticles(h.x, h.y, 16, '#ffd98a', 60, 220, 0.7);
           addPopup(h.x, h.y - 22, `STOMP +${pts}`, '#ffd98a', 1.15);
           hazards.splice(i, 1);
@@ -2033,7 +2087,7 @@
           player.invuln = 1.4;
           shakeMag = 10;
           hitFlash = 0.85;
-          audio.playHit();
+          audio.playEnemyHit();
           spawnParticles(player.x, player.y, 18, '#ff6b7a', 70, 240, 0.7);
           addPopup(player.x, player.y - 28, `-${dmg} HP`, '#ff8592', 1.15);
           const ang = Math.atan2(player.y - h.y, player.x - h.x);

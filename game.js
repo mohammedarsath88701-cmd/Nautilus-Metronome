@@ -16,6 +16,7 @@
   const gameoverOverlay = document.getElementById('gameover-overlay');
 
   const hudScore = document.getElementById('hud-score');
+  const hudCoins = document.getElementById('hud-coins');
   const hudCombo = document.getElementById('hud-combo');
   const comboPill = document.getElementById('combo-pill');
   const hudLevel = document.getElementById('hud-level');
@@ -511,6 +512,7 @@
   let combo = 1;
   let maxCombo = 1;
   let perfectBeats = 0;
+  let coinCount = 0;
   const MAX_HEALTH = 100;
   let health = MAX_HEALTH;
   let gameOverLock = 0;
@@ -588,6 +590,7 @@
   let ventTimer = 0;
   let godRays = [];
   let pearls = [];
+  let coins = [];
   let hazards = [];
   let gates = [];
   let shockwaves = [];
@@ -596,6 +599,7 @@
   let popups = [];
 
   let pearlSpawnTimer = 0;
+  let coinSpawnTimer = 0;
   let hazardSpawnTimer = 0;
   let gateSpawnTimer = 0;
 
@@ -929,6 +933,19 @@
     });
   }
 
+  function spawnCoin() {
+    const baseY = rand(100, H - 155);
+    coins.push({
+      x: W + 36,
+      y: baseY,
+      baseY,
+      vx: -rand(95, 135),
+      r: 13,
+      phase: Math.random() * Math.PI * 2,
+      bobAmp: rand(12, 24),
+    });
+  }
+
   function spawnHazard() {
     const lvl = currentLevel();
     const roll = Math.random();
@@ -1006,6 +1023,7 @@
   // HUD Updates
   function updateHud() {
     hudScore.textContent = Math.floor(score).toLocaleString();
+    hudCoins.textContent = String(coinCount);
     hudCombo.textContent = `x${combo}`;
     comboPill.classList.toggle('hot', combo >= 3);
     hudLevel.textContent = currentLevel().name;
@@ -1023,6 +1041,7 @@
   // Game Transitions
   function resetEntities() {
     pearls = [];
+    coins = [];
     hazards = [];
     gates = [];
     shockwaves = [];
@@ -1030,6 +1049,7 @@
     particles = [];
     popups = [];
     pearlSpawnTimer = 0.6;
+    coinSpawnTimer = 2.5;
     hazardSpawnTimer = 1.65;
     gateSpawnTimer = 9.5;
   }
@@ -1044,6 +1064,7 @@
     combo = 1;
     maxCombo = 1;
     perfectBeats = 0;
+    coinCount = 0;
     health = MAX_HEALTH;
     shakeMag = 0;
     hitFlash = 0;
@@ -1582,6 +1603,12 @@
       pearlSpawnTimer = rand(1.45, 2.45) * lvl.pearlIntervalMult;
     }
 
+    coinSpawnTimer -= dt;
+    if (coinSpawnTimer <= 0) {
+      spawnCoin();
+      coinSpawnTimer = rand(5, 7.5);
+    }
+
     hazardSpawnTimer -= dt;
     if (hazardSpawnTimer <= 0) {
       spawnHazard();
@@ -1684,6 +1711,33 @@
       }
 
       if (p.x < -40) pearls.splice(i, 1);
+    }
+
+    // Collectible coins award bonus score, with a milestone bonus every five coins.
+    for (let i = coins.length - 1; i >= 0; i--) {
+      const coin = coins[i];
+      coin.x += coin.vx * dt;
+      coin.y = coin.baseY + Math.sin(time * 3 + coin.phase) * coin.bobAmp;
+
+      if (Math.hypot(coin.x - player.x, coin.y - player.y) < coin.r + player.radius + 4) {
+        coinCount += 1;
+        const points = Math.round(100 * combo * lvl.scoreMult);
+        score += points;
+        spawnParticles(coin.x, coin.y, 12, '#ffd98a', 50, 180, 0.6);
+        addPopup(coin.x, coin.y - 14, `COIN +${points}`, '#ffd98a', 1.05);
+
+        if (coinCount % 5 === 0) {
+          const bonus = Math.round(500 * combo * lvl.scoreMult);
+          score += bonus;
+          addPopup(player.x, player.y - 42, `5 COIN BONUS +${bonus}`, '#fff0b8', 1.25);
+        }
+
+        audio.playCollect(combo);
+        coins.splice(i, 1);
+        continue;
+      }
+
+      if (coin.x < -40) coins.splice(i, 1);
     }
 
     // Hazards with accurate diver AABB-vs-circle collision detection
@@ -2467,6 +2521,38 @@
     ctx.restore();
   }
 
+  function drawCoin(coin) {
+    ctx.save();
+    ctx.translate(coin.x, coin.y);
+    const glowR = coin.r * (2.1 + metro.pulseGlow * 0.35);
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, glowR);
+    glow.addColorStop(0, 'rgba(255, 232, 160, 0.68)');
+    glow.addColorStop(1, 'rgba(240, 188, 76, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    const coinGradient = ctx.createRadialGradient(-4, -5, 1, 0, 0, coin.r);
+    coinGradient.addColorStop(0, '#fff9df');
+    coinGradient.addColorStop(0.5, '#ffd35c');
+    coinGradient.addColorStop(1, '#a86d1c');
+    ctx.fillStyle = coinGradient;
+    ctx.beginPath();
+    ctx.arc(0, 0, coin.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff0b8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, coin.r * 0.66, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.beginPath();
+    ctx.arc(-coin.r * 0.3, -coin.r * 0.34, coin.r * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawHazard(h) {
     ctx.save();
     ctx.translate(h.x, h.y);
@@ -2972,6 +3058,7 @@
     for (const g of gates) drawGate(g);
     drawShockwaves();
     for (const p of pearls) drawPearl(p);
+    for (const coin of coins) drawCoin(coin);
     for (const h of hazards) drawHazard(h);
     drawPlayer();
     drawParticlesAndPopups();

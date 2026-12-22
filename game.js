@@ -83,9 +83,22 @@
         bottom: '#021521',
         surface: '150, 255, 244',
         ray: '162, 255, 248',
+        caustic: '175, 255, 248',
+        waveTop: '#9efcf4',
+        waveMid: '#2cb3c2',
         farRidge: '#073647',
         nearRidge: '#031e2b',
+        rockDark: '#072a36',
+        rockMid: '#114d5e',
+        rockRim: '#4ee6dc',
+        platformTop: '#3e8c96',
+        platformFace: '#163f4c',
+        platformEdge: '#7af7e8',
+        runeColor: '255, 224, 140',
+        coralColors: ['#ff8a80', '#ffbe76', '#5cf2d6'],
+        lightColors: ['108, 247, 230', '255, 222, 138', '132, 255, 212'],
         kelpHue: 162,
+        fishColor: 'rgba(12, 74, 92, 0.55)',
       },
     },
     twilight: {
@@ -106,9 +119,22 @@
         bottom: '#010912',
         surface: '116, 240, 232',
         ray: '130, 246, 238',
+        caustic: '112, 238, 232',
+        waveTop: '#76f2e8',
+        waveMid: '#1b7a91',
         farRidge: '#041d2c',
         nearRidge: '#02101a',
+        rockDark: '#041724',
+        rockMid: '#0c3045',
+        rockRim: '#3fd8d2',
+        platformTop: '#245869',
+        platformFace: '#0c2736',
+        platformEdge: '#5cf2e2',
+        runeColor: '255, 217, 138',
+        coralColors: ['#4ae3d2', '#ff8aa1', '#94b8ff'],
+        lightColors: ['92, 242, 226', '255, 217, 138', '128, 198, 255'],
         kelpHue: 168,
+        fishColor: 'rgba(5, 34, 50, 0.55)',
       },
     },
     hadal: {
@@ -129,9 +155,22 @@
         bottom: '#02030c',
         surface: '162, 132, 255',
         ray: '158, 128, 255',
+        caustic: '168, 134, 255',
+        waveTop: '#bfa0ff',
+        waveMid: '#4c3a9e',
         farRidge: '#0b0e26',
         nearRidge: '#040614',
+        rockDark: '#08091a',
+        rockMid: '#1a1d42',
+        rockRim: '#b37dff',
+        platformTop: '#312b63',
+        platformFace: '#141230',
+        platformEdge: '#c67eff',
+        runeColor: '92, 242, 226',
+        coralColors: ['#c67eff', '#ff75c3', '#5cf2e2'],
+        lightColors: ['198, 126, 255', '92, 242, 226', '255, 130, 210'],
         kelpHue: 252,
+        fishColor: 'rgba(18, 16, 52, 0.62)',
       },
     },
   };
@@ -521,9 +560,18 @@
   // Entities & visuals
   let bubbles = [];
   let marineSnow = [];
+  let biolumSpores = [];
   let kelpFronds = [];
   let farRidge = [];
   let nearRidge = [];
+  let oceanRocks = [];
+  let platforms = [];
+  let corals = [];
+  let glowLights = [];
+  let currentStreams = [];
+  let fishSchool = [];
+  let ventSources = [];
+  let ventTimer = 0;
   let godRays = [];
   let pearls = [];
   let hazards = [];
@@ -539,61 +587,219 @@
 
   // Scenery Builder
   function rebuildScenery() {
-    const baseHue = currentLevel().palette.kelpHue;
+    const pal = currentLevel().palette;
+    const baseHue = pal.kelpHue;
+
     godRays = [];
-    const rayCount = Math.max(5, Math.floor(W / 220));
+    const rayCount = Math.max(6, Math.floor(W / 190));
     for (let i = 0; i < rayCount; i++) {
       godRays.push({
         x: (i + 0.5) * (W / rayCount) + (Math.random() - 0.5) * 90,
-        width: 70 + Math.random() * 110,
+        width: 65 + Math.random() * 120,
         swayOffset: Math.random() * Math.PI * 2,
-        speed: 0.28 + Math.random() * 0.25,
-        alpha: 0.045 + Math.random() * 0.045,
+        speed: 0.28 + Math.random() * 0.28,
+        alpha: 0.048 + Math.random() * 0.052,
       });
     }
 
-    farRidge = buildRidge(18, H * 0.72, 42);
-    nearRidge = buildRidge(14, H * 0.86, 36);
+    farRidge = buildRidge(20, H * 0.72, 42);
+    nearRidge = buildRidge(16, H * 0.87, 30);
 
+    // Sculpted layered ocean rocks & pillars along the seabed
+    oceanRocks = [];
+    ventSources = [];
+    const rockCount = Math.max(7, Math.floor(W / 165));
+    for (let i = 0; i < rockCount; i++) {
+      const rx = (i + 0.2 + Math.random() * 0.65) * (W / rockCount);
+      const rw = 74 + Math.random() * 88;
+      const rh = 48 + Math.random() * 76;
+      const isBack = i % 2 === 0;
+      const baseY = H + 12;
+      const peakCount = 5 + Math.floor(Math.random() * 3);
+      const pts = [];
+      for (let p = 0; p < peakCount; p++) {
+        const frac = p / (peakCount - 1);
+        const arch = Math.sin(frac * Math.PI);
+        const px = -rw * 0.5 + frac * rw + (Math.random() - 0.5) * 14;
+        const py = -arch * rh - Math.random() * (p === 0 || p === peakCount - 1 ? 8 : 22);
+        pts.push({ x: px, y: py });
+      }
+      oceanRocks.push({
+        x: rx,
+        y: baseY,
+        w: rw,
+        h: rh,
+        isBack,
+        pts,
+        crackOffset: (Math.random() - 0.5) * rw * 0.28,
+        hasCrystal: Math.random() < 0.7,
+        crystalColor: pal.lightColors[i % pal.lightColors.length],
+        crystalPhase: Math.random() * Math.PI * 2,
+      });
+
+      if (Math.random() < 0.5) {
+        ventSources.push({
+          x: rx + (Math.random() - 0.5) * rw * 0.35,
+          y: baseY - rh * 0.65,
+        });
+      }
+    }
+
+    // Glowing coral fans & sea anemones nestled on rocks and seabed
+    corals = [];
+    const coralCount = Math.max(9, Math.floor(W / 130));
+    for (let i = 0; i < coralCount; i++) {
+      const cx = (i + 0.15 + Math.random() * 0.7) * (W / coralCount);
+      const rock = oceanRocks[i % oceanRocks.length];
+      const onRock = Math.random() < 0.55 && rock;
+      const cy = onRock ? rock.y - rock.h * 0.68 : H - 10 - Math.random() * 26;
+      const x = onRock ? rock.x + (Math.random() - 0.5) * rock.w * 0.36 : cx;
+      const branches = 4 + Math.floor(Math.random() * 3);
+      corals.push({
+        x,
+        y: cy,
+        size: 16 + Math.random() * 20,
+        branches,
+        color: pal.coralColors[i % pal.coralColors.length],
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.1 + Math.random() * 0.6,
+        type: i % 3 === 0 ? 'anemone' : 'fan',
+      });
+    }
+
+    // Ancient stone & brass-rimmed glowing underwater platforms
+    platforms = [];
+    const platConfigs = [
+      { fx: 0.15, fy: 0.78, w: Math.min(185, Math.max(125, W * 0.145)), pillar: true },
+      { fx: 0.5, fy: 0.83, w: Math.min(220, Math.max(145, W * 0.17)), pillar: true },
+      { fx: 0.84, fy: 0.75, w: Math.min(180, Math.max(120, W * 0.14)), pillar: true },
+    ];
+    if (W >= 960) {
+      platConfigs.push({ fx: 0.31, fy: 0.63, w: 132, pillar: false });
+      platConfigs.push({ fx: 0.71, fy: 0.61, w: 128, pillar: false });
+    }
+    platConfigs.forEach((cfg, idx) => {
+      platforms.push({
+        x: W * cfg.fx,
+        y: H * cfg.fy,
+        baseY: H * cfg.fy,
+        w: cfg.w,
+        h: 22,
+        pillar: cfg.pillar,
+        bobPhase: idx * 1.4,
+        bobAmp: cfg.pillar ? 0 : 7,
+        glow: 0,
+        lightColor: pal.lightColors[idx % pal.lightColors.length],
+        vines: Array.from({ length: 3 + (idx % 2) }, (_, v) => ({
+          ox: -cfg.w * 0.36 + v * (cfg.w * 0.25),
+          len: 20 + Math.random() * 34,
+          phase: Math.random() * Math.PI * 2,
+        })),
+      });
+    });
+
+    // Ambient floating deep-sea lanterns & glowing crystal orbs
+    glowLights = [];
+    const lightCount = Math.max(6, Math.floor(W / 185));
+    for (let i = 0; i < lightCount; i++) {
+      glowLights.push({
+        x: (i + 0.3 + Math.random() * 0.45) * (W / lightCount),
+        y: rand(H * 0.22, H * 0.78),
+        baseY: 0,
+        r: rand(4.2, 7.5),
+        halo: rand(46, 92),
+        color: pal.lightColors[i % pal.lightColors.length],
+        phase: Math.random() * Math.PI * 2,
+        speed: rand(0.8, 1.6),
+      });
+      glowLights[i].baseY = glowLights[i].y;
+    }
+
+    // Gentle horizontal underwater current ribbons
+    currentStreams = [];
+    for (let i = 0; i < 6; i++) {
+      currentStreams.push({
+        x: Math.random() * W,
+        y: rand(H * 0.14, H * 0.76),
+        len: rand(160, 320),
+        speed: rand(24, 52),
+        amp: rand(8, 22),
+        freq: rand(0.014, 0.025),
+        phase: Math.random() * Math.PI * 2,
+        alpha: rand(0.06, 0.14),
+      });
+    }
+
+    // Distant ambient fish school silhouettes
+    fishSchool = [];
+    const schoolY = H * 0.34;
+    for (let i = 0; i < 9; i++) {
+      fishSchool.push({
+        x: Math.random() * W,
+        y: schoolY + (Math.random() - 0.5) * 90,
+        size: rand(7, 13),
+        speed: rand(22, 34),
+        phase: Math.random() * Math.PI * 2,
+        wiggleSpeed: rand(5.5, 8.5),
+      });
+    }
+
+    // Swaying kelp fronds
     kelpFronds = [];
-    const kelpCount = Math.max(10, Math.floor(W / 95));
+    const kelpCount = Math.max(12, Math.floor(W / 86));
     for (let i = 0; i < kelpCount; i++) {
       kelpFronds.push({
         x: (i + Math.random() * 0.85) * (W / kelpCount),
-        height: 75 + Math.random() * 125,
-        segments: 7,
+        height: 82 + Math.random() * 140,
+        segments: 8,
         phase: Math.random() * Math.PI * 2,
-        speed: 0.9 + Math.random() * 0.6,
-        hue: Math.random() > 0.35 ? baseHue : baseHue + 16,
-        thickness: 5 + Math.random() * 5,
+        speed: 0.9 + Math.random() * 0.65,
+        hue: Math.random() > 0.35 ? baseHue : baseHue + 18,
+        thickness: 4.5 + Math.random() * 5.2,
       });
     }
 
     if (bubbles.length === 0) {
-      for (let i = 0; i < 42; i++) {
+      for (let i = 0; i < 58; i++) {
+        const tier = i % 7 === 0 ? 'hero' : i % 3 === 0 ? 'mid' : 'micro';
         bubbles.push({
           x: Math.random() * W,
           y: Math.random() * H,
-          r: 1.5 + Math.random() * 4.2,
-          speed: 18 + Math.random() * 38,
+          r: tier === 'hero' ? rand(6.2, 9.5) : tier === 'mid' ? rand(3.1, 5.4) : rand(1.1, 2.5),
+          speed: tier === 'hero' ? rand(24, 38) : tier === 'mid' ? rand(20, 42) : rand(26, 56),
           wobble: Math.random() * Math.PI * 2,
-          alpha: 0.14 + Math.random() * 0.35,
+          alpha: tier === 'hero' ? rand(0.32, 0.52) : tier === 'mid' ? rand(0.22, 0.42) : rand(0.14, 0.28),
+          tier,
         });
       }
     }
 
     if (marineSnow.length === 0) {
-      for (let i = 0; i < 65; i++) {
+      for (let i = 0; i < 72; i++) {
         marineSnow.push({
           x: Math.random() * W,
           y: Math.random() * H,
-          r: 0.8 + Math.random() * 1.9,
+          r: 0.8 + Math.random() * 1.8,
           vx: -8 - Math.random() * 14,
           vy: 4 + Math.random() * 10,
-          alpha: 0.15 + Math.random() * 0.45,
+          alpha: 0.14 + Math.random() * 0.42,
           twinkle: Math.random() * Math.PI * 2,
         });
       }
+    }
+
+    biolumSpores = [];
+    for (let i = 0; i < 28; i++) {
+      biolumSpores.push({
+        x: Math.random() * W,
+        y: rand(H * 0.16, H * 0.92),
+        r: rand(1.6, 3.4),
+        vx: rand(-12, 12),
+        vy: rand(-18, -6),
+        color: pal.lightColors[i % pal.lightColors.length],
+        phase: Math.random() * Math.PI * 2,
+        alpha: rand(0.35, 0.82),
+      });
     }
   }
 
@@ -999,6 +1205,71 @@
       }
     }
 
+    // Bioluminescent spores & drifting lights
+    for (const sp of biolumSpores) {
+      sp.x += (sp.vx + Math.sin(time * 0.9 + sp.phase) * 14) * dt;
+      sp.y += sp.vy * dt;
+      if (sp.y < H * 0.08) {
+        sp.y = H - 8;
+        sp.x = Math.random() * W;
+      }
+      if (sp.x < -12) sp.x = W + 12;
+      if (sp.x > W + 12) sp.x = -12;
+    }
+
+    for (const gl of glowLights) {
+      gl.y = gl.baseY + Math.sin(time * gl.speed + gl.phase) * 10;
+    }
+
+    // Floating platforms gentle bobbing
+    for (const plat of platforms) {
+      if (plat.bobAmp > 0) {
+        plat.y = plat.baseY + Math.sin(time * 1.15 + plat.bobPhase) * plat.bobAmp;
+      }
+      plat.glow = Math.max(0, plat.glow - dt * 1.9);
+    }
+
+    // Ambient current streams
+    const streamMult = mode === 'playing' ? 2.1 : 1.0;
+    for (const cs of currentStreams) {
+      cs.x -= cs.speed * streamMult * dt;
+      if (cs.x + cs.len < -20) {
+        cs.x = W + rand(20, 140);
+        cs.y = rand(H * 0.14, H * 0.76);
+      }
+    }
+
+    // Distant fish school
+    for (const f of fishSchool) {
+      f.x += f.speed * dt;
+      f.y += Math.sin(time * 1.2 + f.phase) * 9 * dt;
+      if (f.x > W + 40) {
+        f.x = -40;
+        f.y = H * 0.34 + (Math.random() - 0.5) * 95;
+      }
+    }
+
+    // Hydrothermal vent rising bubble streams
+    ventTimer -= dt;
+    if (ventTimer <= 0 && ventSources.length > 0) {
+      ventTimer = rand(0.18, 0.34);
+      const src = ventSources[Math.floor(Math.random() * ventSources.length)];
+      bubbles.push({
+        x: src.x + rand(-8, 8),
+        y: src.y,
+        r: rand(2.2, 5.4),
+        speed: rand(36, 72),
+        wobble: Math.random() * Math.PI * 2,
+        alpha: rand(0.32, 0.58),
+        temp: true,
+        life: rand(1.6, 3.2),
+        tier: 'mid',
+      });
+      if (bubbles.length > 160) {
+        bubbles.splice(0, bubbles.length - 160);
+      }
+    }
+
     // Metronome clock runs gently on title screen too for visual ambiance
     if (mode !== 'paused') {
       metro.beatAccum += dt;
@@ -1123,6 +1394,21 @@
     } else if (player.y > H - padBottom) {
       player.y = H - padBottom;
       player.vy = Math.min(0, player.vy);
+    }
+
+    // Gentle glowing reaction when skimming over underwater stone platforms
+    for (const plat of platforms) {
+      const halfW = plat.w * 0.5;
+      const inX = player.x > plat.x - halfW - 14 && player.x < plat.x + halfW + 14;
+      const nearTop = Math.abs(player.y + player.radius - plat.y) < 18 && player.vy >= -40;
+      if (inX && nearTop) {
+        plat.glow = 1;
+        if (player.y + player.radius > plat.y + 4) {
+          player.y = plat.y - player.radius + 4;
+          player.vy = Math.min(player.vy, -65);
+          spawnParticles(player.x, plat.y, 4, `rgb(${plat.lightColor})`, 25, 95, 0.45);
+        }
+      }
     }
 
     player.angle = clamp(player.vy * 0.0009, -0.34, 0.34);
@@ -1309,6 +1595,442 @@
   }
 
   // Rendering
+  function drawWaterSurface(pal) {
+    // Upper refraction sheen
+    const sheen = ctx.createLinearGradient(0, 0, 0, 56);
+    sheen.addColorStop(0, `rgba(${pal.surface}, 0.42)`);
+    sheen.addColorStop(0.5, `rgba(${pal.surface}, 0.14)`);
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, W, 56);
+
+    // Back wave band
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let x = 0; x <= W; x += 28) {
+      const y = 18 + Math.sin(x * 0.011 + time * 1.45) * 6 + Math.cos(x * 0.023 - time * 0.9) * 3;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, 0);
+    ctx.closePath();
+    ctx.fillStyle = pal.waveMid;
+    ctx.globalAlpha = 0.28;
+    ctx.fill();
+
+    // Crisp shimmering surface wave crest line
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 20) {
+      const y = 12 + Math.sin(x * 0.014 - time * 1.85) * 5 + Math.sin(x * 0.03 + time * 1.1) * 2.5;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = pal.waveTop;
+    ctx.lineWidth = 2.4;
+    ctx.globalAlpha = 0.55;
+    ctx.stroke();
+
+    // Soft caustic sparkles riding the wave
+    ctx.fillStyle = '#effffe';
+    for (let i = 0; i < 8; i++) {
+      const sx = ((i * W) / 7.5 + time * 26) % (W + 40) - 20;
+      const sy = 12 + Math.sin(sx * 0.014 - time * 1.85) * 5;
+      const alpha = 0.2 + 0.5 * Math.pow(Math.max(0, Math.sin(time * 2.8 + i * 1.9)), 2);
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 14, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawCaustics(pal) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const bands = 5;
+    for (let b = 0; b < bands; b++) {
+      const baseY = 58 + b * 48;
+      ctx.beginPath();
+      for (let x = 0; x <= W; x += 36) {
+        const y =
+          baseY +
+          Math.sin(x * 0.012 + time * (0.9 + b * 0.14) + b * 1.6) * 14 +
+          Math.cos(x * 0.021 - time * 0.7 + b) * 7;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(${pal.caustic}, ${0.068 - b * 0.01 + metro.pulseGlow * 0.015})`;
+      ctx.lineWidth = 10 - b * 1.2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawCurrentStreams(pal) {
+    ctx.save();
+    for (const cs of currentStreams) {
+      const grad = ctx.createLinearGradient(cs.x, cs.y, cs.x + cs.len, cs.y);
+      grad.addColorStop(0, `rgba(${pal.caustic}, 0)`);
+      grad.addColorStop(0.5, `rgba(${pal.caustic}, ${cs.alpha})`);
+      grad.addColorStop(1, `rgba(${pal.caustic}, 0)`);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      const steps = 12;
+      for (let i = 0; i <= steps; i++) {
+        const px = cs.x + (i / steps) * cs.len;
+        const py = cs.y + Math.sin(px * cs.freq + time * 1.5 + cs.phase) * cs.amp;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFishSchool(pal) {
+    ctx.save();
+    ctx.fillStyle = pal.fishColor;
+    for (const f of fishSchool) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      const wag = Math.sin(time * f.wiggleSpeed + f.phase) * 0.25;
+      ctx.rotate(wag * 0.35);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, f.size, f.size * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-f.size * 0.82, 0);
+      ctx.lineTo(-f.size * 1.48, -f.size * 0.46 + wag * 4);
+      ctx.lineTo(-f.size * 1.48, f.size * 0.46 + wag * 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawSunkenArch(pal) {
+    const ax = W * 0.5;
+    const ay = H * 0.88;
+    const aw = Math.min(260, W * 0.28);
+    const ah = Math.min(185, H * 0.28);
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = pal.farRidge;
+    ctx.lineWidth = 28;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(ax, ay, aw * 0.5, Math.PI, 0, false);
+    ctx.stroke();
+
+    // Subtle rim glow on top of sunken arch
+    ctx.strokeStyle = pal.rockRim;
+    ctx.globalAlpha = 0.16 + metro.pulseGlow * 0.08;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(ax, ay - 12, aw * 0.5 + 1, Math.PI * 1.15, Math.PI * 1.85, false);
+    ctx.stroke();
+    ctx.restore();
+
+    // Faint central underwater ruin beacon
+    const beaconGrad = ctx.createRadialGradient(ax, ay - ah * 0.72, 2, ax, ay - ah * 0.72, 74);
+    beaconGrad.addColorStop(0, `rgba(${pal.runeColor}, ${0.14 + metro.pulseGlow * 0.14})`);
+    beaconGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = beaconGrad;
+    ctx.beginPath();
+    ctx.arc(ax, ay - ah * 0.72, 74, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawOceanRock(r, pal) {
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    if (r.isBack) ctx.globalAlpha = 0.78;
+
+    // Main faceted rock polygon
+    const rockGrad = ctx.createLinearGradient(0, -r.h, 0, 0);
+    rockGrad.addColorStop(0, pal.rockMid);
+    rockGrad.addColorStop(0.55, pal.rockDark);
+    rockGrad.addColorStop(1, pal.nearRidge);
+
+    ctx.fillStyle = rockGrad;
+    ctx.beginPath();
+    ctx.moveTo(-r.w * 0.56, 8);
+    for (const pt of r.pts) {
+      ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.lineTo(r.w * 0.56, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner crevice shadow facet
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(r.crackOffset, -r.h * 0.85);
+    ctx.lineTo(r.w * 0.56, 8);
+    ctx.lineTo(r.crackOffset - 6, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Caustic rim-light highlight along top edge
+    ctx.strokeStyle = pal.rockRim;
+    ctx.globalAlpha = r.isBack ? 0.2 : 0.36 + metro.pulseGlow * 0.14;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    r.pts.forEach((pt, idx) => {
+      if (idx === 0) ctx.moveTo(pt.x, pt.y + 1);
+      else ctx.lineTo(pt.x, pt.y + 1);
+    });
+    ctx.stroke();
+
+    // Glowing mineral crystal cluster growing on select rocks
+    if (r.hasCrystal) {
+      ctx.globalAlpha = 1;
+      const topPt = r.pts[Math.floor(r.pts.length / 2)];
+      const cx = topPt.x + 6;
+      const cy = topPt.y + 8;
+      const pulse = 0.55 + 0.3 * Math.sin(time * 2.2 + r.crystalPhase) + metro.pulseGlow * 0.22;
+
+      const glow = ctx.createRadialGradient(cx, cy - 8, 1, cx, cy - 8, 34);
+      glow.addColorStop(0, `rgba(${r.crystalColor}, ${0.5 * pulse})`);
+      glow.addColorStop(1, `rgba(${r.crystalColor}, 0)`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy - 8, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(${r.crystalColor}, ${0.88})`;
+      const shards = [
+        { ox: -5, w: 4, h: 13, tilt: -0.32 },
+        { ox: 0, w: 5, h: 19, tilt: 0.04 },
+        { ox: 5, w: 3.5, h: 11, tilt: 0.36 },
+      ];
+      for (const sh of shards) {
+        ctx.save();
+        ctx.translate(cx + sh.ox, cy);
+        ctx.rotate(sh.tilt);
+        ctx.beginPath();
+        ctx.moveTo(-sh.w, 0);
+        ctx.lineTo(0, -sh.h);
+        ctx.lineTo(sh.w, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawCoralCluster(c) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    const sway = Math.sin(time * c.speed + c.phase) * 0.14;
+    ctx.rotate(sway);
+    ctx.strokeStyle = c.color;
+    ctx.fillStyle = c.color;
+    ctx.lineCap = 'round';
+
+    if (c.type === 'fan') {
+      ctx.globalAlpha = 0.72;
+      for (let b = 0; b < c.branches; b++) {
+        const t = c.branches === 1 ? 0 : b / (c.branches - 1) - 0.5;
+        const angle = t * 1.35;
+        const len = c.size * (0.78 + (1 - Math.abs(t)) * 0.35);
+        const ex = Math.sin(angle) * len;
+        const ey = -Math.cos(angle) * len;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(ex * 0.45, ey * 0.65, ex, ey);
+        ctx.stroke();
+
+        // Glowing tip bud
+        ctx.globalAlpha = 0.85 + metro.pulseGlow * 0.15;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.72;
+      }
+    } else {
+      // Soft glowing sea anemone tentacles
+      ctx.globalAlpha = 0.78;
+      for (let b = 0; b < c.branches + 1; b++) {
+        const t = b / c.branches - 0.5;
+        const wave = Math.sin(time * 2.8 + c.phase + b * 0.9) * 5;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(t * 14, 0);
+        ctx.quadraticCurveTo(t * 20 + wave, -c.size * 0.45, t * 24 - wave * 0.4, -c.size * 0.82);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff5e4';
+        ctx.beginPath();
+        ctx.arc(t * 24 - wave * 0.4, -c.size * 0.82, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = c.color;
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawPlatform(plat, pal) {
+    ctx.save();
+    const halfW = plat.w * 0.5;
+    const pulse = 0.45 + metro.pulseGlow * 0.35 + plat.glow * 0.55;
+
+    // Support stone pillar down to seabed
+    if (plat.pillar) {
+      const pGrad = ctx.createLinearGradient(plat.x - 24, plat.y, plat.x + 24, plat.y);
+      pGrad.addColorStop(0, pal.rockDark);
+      pGrad.addColorStop(0.5, pal.platformFace);
+      pGrad.addColorStop(1, pal.rockDark);
+      ctx.fillStyle = pGrad;
+      ctx.beginPath();
+      ctx.moveTo(plat.x - halfW * 0.28, plat.y + plat.h - 2);
+      ctx.lineTo(plat.x + halfW * 0.28, plat.y + plat.h - 2);
+      ctx.lineTo(plat.x + halfW * 0.42, H + 8);
+      ctx.lineTo(plat.x - halfW * 0.42, H + 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Vertical carved glow strip on pillar
+      ctx.strokeStyle = `rgba(${plat.lightColor}, ${0.22 + metro.pulseGlow * 0.22})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(plat.x, plat.y + plat.h + 10);
+      ctx.lineTo(plat.x, H);
+      ctx.stroke();
+    }
+
+    // Hanging mossy vines beneath platform
+    ctx.strokeStyle = `hsla(${pal.kelpHue}, 44%, 28%, 0.65)`;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    for (const v of plat.vines) {
+      const sway = Math.sin(time * 1.4 + v.phase) * 7;
+      ctx.beginPath();
+      ctx.moveTo(plat.x + v.ox, plat.y + plat.h - 2);
+      ctx.quadraticCurveTo(
+        plat.x + v.ox + sway,
+        plat.y + plat.h + v.len * 0.55,
+        plat.x + v.ox + sway * 1.35,
+        plat.y + plat.h + v.len
+      );
+      ctx.stroke();
+    }
+
+    // Soft under-platform bioluminescent halo
+    const underGlow = ctx.createRadialGradient(plat.x, plat.y + plat.h * 0.5, 8, plat.x, plat.y + plat.h * 0.5, halfW * 1.15);
+    underGlow.addColorStop(0, `rgba(${plat.lightColor}, ${0.18 * pulse})`);
+    underGlow.addColorStop(1, `rgba(${plat.lightColor}, 0)`);
+    ctx.fillStyle = underGlow;
+    ctx.beginPath();
+    ctx.ellipse(plat.x, plat.y + plat.h * 0.5, halfW * 1.15, 36, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Chamfered carved-stone slab face
+    const faceGrad = ctx.createLinearGradient(0, plat.y, 0, plat.y + plat.h);
+    faceGrad.addColorStop(0, pal.platformTop);
+    faceGrad.addColorStop(0.45, pal.platformFace);
+    faceGrad.addColorStop(1, pal.rockDark);
+    ctx.fillStyle = faceGrad;
+    ctx.beginPath();
+    ctx.moveTo(plat.x - halfW, plat.y + 6);
+    ctx.lineTo(plat.x - halfW + 10, plat.y);
+    ctx.lineTo(plat.x + halfW - 10, plat.y);
+    ctx.lineTo(plat.x + halfW, plat.y + 6);
+    ctx.lineTo(plat.x + halfW - 14, plat.y + plat.h);
+    ctx.lineTo(plat.x - halfW + 14, plat.y + plat.h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Brass-and-light rim along top surface
+    ctx.strokeStyle = pal.platformEdge;
+    ctx.globalAlpha = 0.62 + plat.glow * 0.38;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(plat.x - halfW + 8, plat.y + 1);
+    ctx.lineTo(plat.x + halfW - 8, plat.y + 1);
+    ctx.stroke();
+
+    // Pulsing carved rune pips along the slab front
+    ctx.globalAlpha = 1;
+    const runeCount = 5;
+    for (let i = 0; i < runeCount; i++) {
+      const rx = plat.x - halfW * 0.56 + (i / (runeCount - 1)) * (halfW * 1.12);
+      const ry = plat.y + plat.h * 0.56;
+      ctx.fillStyle = `rgba(${pal.runeColor}, ${0.38 + pulse * 0.42})`;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 2.3 + plat.glow * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Twin corner brass lantern pods
+    for (const dir of [-1, 1]) {
+      const lx = plat.x + dir * (halfW - 10);
+      const ly = plat.y - 4;
+      const lGlow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 22 + plat.glow * 14);
+      lGlow.addColorStop(0, `rgba(${plat.lightColor}, ${0.7 + plat.glow * 0.3})`);
+      lGlow.addColorStop(1, `rgba(${plat.lightColor}, 0)`);
+      ctx.fillStyle = lGlow;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 22 + plat.glow * 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#e4b45c';
+      ctx.fillRect(lx - 4, ly + 1, 8, 4);
+      ctx.fillStyle = '#f8ffff';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawGlowLights() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (const gl of glowLights) {
+      const breath = 0.72 + 0.28 * Math.sin(time * 1.8 + gl.phase) + metro.pulseGlow * 0.16;
+      const haloR = gl.halo * (0.9 + 0.1 * breath);
+      const grad = ctx.createRadialGradient(gl.x, gl.y, 1, gl.x, gl.y, haloR);
+      grad.addColorStop(0, `rgba(${gl.color}, ${0.42 * breath})`);
+      grad.addColorStop(0.35, `rgba(${gl.color}, ${0.15 * breath})`);
+      grad.addColorStop(1, `rgba(${gl.color}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(gl.x, gl.y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f5ffff';
+      ctx.globalAlpha = 0.75 * breath;
+      ctx.beginPath();
+      ctx.arc(gl.x, gl.y, gl.r * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
+  function drawBiolumSpores() {
+    ctx.save();
+    for (const sp of biolumSpores) {
+      const tw = 0.45 + 0.55 * Math.sin(time * 3.1 + sp.phase);
+      const r = sp.r * (0.85 + tw * 0.35);
+      const g = ctx.createRadialGradient(sp.x, sp.y, 0.5, sp.x, sp.y, r * 3.8);
+      g.addColorStop(0, `rgba(${sp.color}, ${sp.alpha * tw})`);
+      g.addColorStop(1, `rgba(${sp.color}, 0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r * 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawBackground() {
     const pal = currentLevel().palette;
 
@@ -1322,12 +2044,16 @@
     ctx.fillRect(0, 0, W, H);
 
     // Subtle sunlit / bioluminescent surface glow
-    const surfaceGrad = ctx.createRadialGradient(W * 0.5, -H * 0.08, 20, W * 0.5, 0, W * 0.65);
-    surfaceGrad.addColorStop(0, `rgba(${pal.surface}, ${0.22 + metro.pulseGlow * 0.05})`);
-    surfaceGrad.addColorStop(0.55, `rgba(${pal.surface}, 0.06)`);
+    const surfaceGrad = ctx.createRadialGradient(W * 0.5, -H * 0.08, 20, W * 0.5, 0, W * 0.68);
+    surfaceGrad.addColorStop(0, `rgba(${pal.surface}, ${0.28 + metro.pulseGlow * 0.06})`);
+    surfaceGrad.addColorStop(0.55, `rgba(${pal.surface}, 0.08)`);
     surfaceGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = surfaceGrad;
     ctx.fillRect(0, 0, W, H * 0.72);
+
+    // Animated water surface waves & shimmering caustics
+    drawWaterSurface(pal);
+    drawCaustics(pal);
 
     // Swaying volumetric god-rays
     ctx.save();
@@ -1336,8 +2062,8 @@
       const topX = ray.x + sway;
       const botX = topX + 95 + sway * 0.5;
       const grad = ctx.createLinearGradient(topX, 0, botX, H * 0.85);
-      grad.addColorStop(0, `rgba(${pal.ray}, ${ray.alpha * 1.35})`);
-      grad.addColorStop(0.6, `rgba(${pal.ray}, ${ray.alpha * 0.4})`);
+      grad.addColorStop(0, `rgba(${pal.ray}, ${ray.alpha * 1.45})`);
+      grad.addColorStop(0.6, `rgba(${pal.ray}, ${ray.alpha * 0.42})`);
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -1350,14 +2076,24 @@
     }
     ctx.restore();
 
-    // Distant ridge silhouette
-    drawRidge(farRidge, pal.farRidge, 0.85, mode === 'playing' ? 12 : 4);
+    // Ambient current ribbons & distant fish silhouettes
+    drawCurrentStreams(pal);
+    drawFishSchool(pal);
+
+    // Distant ridge silhouette & sunken stone arch
+    drawRidge(farRidge, pal.farRidge, 0.88, mode === 'playing' ? 12 : 4);
+    drawSunkenArch(pal);
+
+    // Back-layer ocean rocks
+    for (const r of oceanRocks) {
+      if (r.isBack) drawOceanRock(r, pal);
+    }
 
     // Background swaying kelp
     for (const k of kelpFronds) {
       const swayBase = Math.sin(time * k.speed + k.phase);
       ctx.save();
-      ctx.strokeStyle = `hsla(${k.hue}, 42%, 19%, 0.72)`;
+      ctx.strokeStyle = `hsla(${k.hue}, 42%, 20%, 0.75)`;
       ctx.lineWidth = k.thickness;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1367,28 +2103,44 @@
       let cy = H + 8;
       for (let s = 1; s <= k.segments; s++) {
         const frac = s / k.segments;
-        cx = k.x + swayBase * frac * frac * 28 + Math.sin(time * k.speed * 1.3 + k.phase + s * 0.7) * 6 * frac;
+        cx = k.x + swayBase * frac * frac * 30 + Math.sin(time * k.speed * 1.3 + k.phase + s * 0.7) * 6 * frac;
         cy = H + 8 - s * segH;
         ctx.lineTo(cx, cy);
       }
       ctx.stroke();
 
-      if (k.thickness > 7.8) {
+      if (k.thickness > 7.4) {
         ctx.fillStyle =
           selectedLevelId === 'hadal'
-            ? `rgba(198, 126, 255, ${0.32 + metro.pulseGlow * 0.25})`
-            : `rgba(92, 242, 226, ${0.25 + metro.pulseGlow * 0.2})`;
+            ? `rgba(198, 126, 255, ${0.38 + metro.pulseGlow * 0.28})`
+            : `rgba(92, 242, 226, ${0.3 + metro.pulseGlow * 0.22})`;
         ctx.beginPath();
-        ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 3.4, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
 
-    // Foreground seabed ridge
-    drawRidge(nearRidge, pal.nearRidge, 0.96, mode === 'playing' ? 28 : 8);
+    // Underwater stone & glowing brass platforms
+    for (const plat of platforms) {
+      drawPlatform(plat, pal);
+    }
 
-    // Marine snow
+    // Ambient floating glowing lights
+    drawGlowLights();
+
+    // Foreground seabed ridge & sculpted ocean rocks
+    drawRidge(nearRidge, pal.nearRidge, 0.96, mode === 'playing' ? 26 : 8);
+    for (const r of oceanRocks) {
+      if (!r.isBack) drawOceanRock(r, pal);
+    }
+
+    // Glowing coral fans & anemones
+    for (const c of corals) {
+      drawCoralCluster(c);
+    }
+
+    // Marine snow & bioluminescent firefly spores
     for (const s of marineSnow) {
       const alpha = s.alpha * (0.6 + 0.4 * Math.sin(time * 2.1 + s.twinkle));
       ctx.fillStyle = `rgba(182, 244, 242, ${alpha})`;
@@ -1396,20 +2148,36 @@
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
+    drawBiolumSpores();
 
-    // Rising bubbles
+    // Multi-layered shimmering rising bubbles
     for (const b of bubbles) {
       ctx.save();
-      ctx.strokeStyle = `rgba(165, 244, 248, ${b.alpha})`;
-      ctx.fillStyle = `rgba(140, 236, 246, ${b.alpha * 0.28})`;
-      ctx.lineWidth = 1;
+      const squash = b.tier === 'hero' ? 1 + Math.sin(time * 4.5 + b.wobble) * 0.08 : 1;
+      ctx.translate(b.x, b.y);
+      ctx.scale(squash, 1 / squash);
+
+      ctx.strokeStyle = `rgba(185, 250, 255, ${b.alpha})`;
+      ctx.fillStyle = `rgba(140, 236, 246, ${b.alpha * 0.24})`;
+      ctx.lineWidth = b.tier === 'hero' ? 1.5 : 1;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.arc(0, 0, b.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = `rgba(255, 255, 255, ${b.alpha * 0.7})`;
+
+      // Subtle iridescent bottom rim crescent on larger bubbles
+      if (b.r >= 3.2) {
+        ctx.strokeStyle = `rgba(255, 224, 178, ${b.alpha * 0.55})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r * 0.78, Math.PI * 0.15, Math.PI * 0.65);
+        ctx.stroke();
+      }
+
+      // Crisp specular reflection dot
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, b.alpha * 1.3)})`;
       ctx.beginPath();
-      ctx.arc(b.x - b.r * 0.32, b.y - b.r * 0.32, b.r * 0.26, 0, Math.PI * 2);
+      ctx.arc(-b.r * 0.32, -b.r * 0.32, b.r * 0.27, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }

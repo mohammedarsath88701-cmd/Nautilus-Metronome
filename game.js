@@ -10,18 +10,26 @@
   const hudEl = document.getElementById('hud');
   const metroHudEl = document.getElementById('metronome-hud');
   const titleOverlay = document.getElementById('title-overlay');
+  const levelsOverlay = document.getElementById('levels-overlay');
+  const instructionsOverlay = document.getElementById('instructions-overlay');
   const pauseOverlay = document.getElementById('pause-overlay');
   const gameoverOverlay = document.getElementById('gameover-overlay');
 
   const hudScore = document.getElementById('hud-score');
   const hudCombo = document.getElementById('hud-combo');
   const comboPill = document.getElementById('combo-pill');
+  const hudLevel = document.getElementById('hud-level');
   const hudDepth = document.getElementById('hud-depth');
   const hudBpm = document.getElementById('hud-bpm');
   const hudHull = document.getElementById('hud-hull');
 
   const titleBest = document.getElementById('title-best');
+  const titleZoneName = document.getElementById('title-zone-name');
+  const titleZoneBpm = document.getElementById('title-zone-bpm');
+  const titleZoneDot = document.getElementById('title-zone-dot');
   const titlePlayerSpacer = document.querySelector('.spacer-for-player');
+
+  const gameoverZone = document.getElementById('gameover-zone');
   const finalScore = document.getElementById('final-score');
   const finalBest = document.getElementById('final-best');
   const finalDepth = document.getElementById('final-depth');
@@ -29,24 +37,126 @@
   const finalPerfect = document.getElementById('final-perfect');
 
   const btnStart = document.getElementById('btn-start');
+  const btnLevels = document.getElementById('btn-levels');
+  const btnInstructions = document.getElementById('btn-instructions');
+  const btnSoundMenu = document.getElementById('btn-sound-menu');
+  const soundMenuLabel = document.getElementById('sound-menu-label');
+  const soundStatePill = document.getElementById('sound-state-pill');
+
+  const btnLevelsBack = document.getElementById('btn-levels-back');
+  const btnLevelsPlay = document.getElementById('btn-levels-play');
+  const levelCards = Array.from(document.querySelectorAll('.level-card'));
+
+  const btnInstructionsBack = document.getElementById('btn-instructions-back');
+  const btnInstructionsPlay = document.getElementById('btn-instructions-play');
+
   const btnPause = document.getElementById('btn-pause');
   const btnResume = document.getElementById('btn-resume');
   const btnRestartPause = document.getElementById('btn-restart-pause');
+  const btnMenuPause = document.getElementById('btn-menu-pause');
   const btnRetry = document.getElementById('btn-retry');
   const btnTitle = document.getElementById('btn-title');
+
   const muteButtons = [
     document.getElementById('btn-mute-hud'),
     document.getElementById('btn-mute-title'),
+    btnSoundMenu,
   ];
 
-  // Persistent best score
+  // Ocean Zones / Level Configurations
+  const LEVELS = {
+    reef: {
+      id: 'reef',
+      name: 'Sunlit Reef',
+      startBpm: 78,
+      maxBpm: 98,
+      bpmStepDepth: 85,
+      scoreMult: 0.8,
+      hazardSpeedMult: 0.82,
+      hazardIntervalMult: 1.28,
+      pearlIntervalMult: 0.88,
+      dotColor: '#6cf7e6',
+      palette: {
+        top: '#17758c',
+        mid1: '#0c4b63',
+        mid2: '#062c40',
+        bottom: '#021521',
+        surface: '150, 255, 244',
+        ray: '162, 255, 248',
+        farRidge: '#073647',
+        nearRidge: '#031e2b',
+        kelpHue: 162,
+      },
+    },
+    twilight: {
+      id: 'twilight',
+      name: 'Twilight Shelf',
+      startBpm: 90,
+      maxBpm: 122,
+      bpmStepDepth: 75,
+      scoreMult: 1.0,
+      hazardSpeedMult: 1.0,
+      hazardIntervalMult: 1.0,
+      pearlIntervalMult: 1.0,
+      dotColor: '#5cf2e2',
+      palette: {
+        top: '#0a3a4f',
+        mid1: '#062538',
+        mid2: '#031524',
+        bottom: '#010912',
+        surface: '116, 240, 232',
+        ray: '130, 246, 238',
+        farRidge: '#041d2c',
+        nearRidge: '#02101a',
+        kelpHue: 168,
+      },
+    },
+    hadal: {
+      id: 'hadal',
+      name: 'Hadal Trench',
+      startBpm: 108,
+      maxBpm: 140,
+      bpmStepDepth: 65,
+      scoreMult: 1.5,
+      hazardSpeedMult: 1.26,
+      hazardIntervalMult: 0.78,
+      pearlIntervalMult: 0.94,
+      dotColor: '#c67eff',
+      palette: {
+        top: '#1a1b47',
+        mid1: '#0e1333',
+        mid2: '#060a1f',
+        bottom: '#02030c',
+        surface: '162, 132, 255',
+        ray: '158, 128, 255',
+        farRidge: '#0b0e26',
+        nearRidge: '#040614',
+        kelpHue: 252,
+      },
+    },
+  };
+
+  // Persistent Settings & Best Score
   const BEST_KEY = 'abyssal_metronome_best_v1';
+  const LEVEL_KEY = 'abyssal_metronome_level_v1';
+  const MUTE_KEY = 'abyssal_metronome_muted_v1';
+
   let bestScore = 0;
+  let selectedLevelId = 'twilight';
+  let savedMuted = false;
   try {
     bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
+    const lvl = localStorage.getItem(LEVEL_KEY);
+    if (lvl && LEVELS[lvl]) selectedLevelId = lvl;
+    savedMuted = localStorage.getItem(MUTE_KEY) === '1';
   } catch {
-    bestScore = 0;
+    // Ignore storage access errors
   }
+
+  function currentLevel() {
+    return LEVELS[selectedLevelId] || LEVELS.twilight;
+  }
+
   titleBest.textContent = bestScore.toLocaleString();
 
   // Viewport sizing
@@ -74,7 +184,7 @@
   // Web Audio Synthesizer (zero external assets)
   const audio = {
     ctx: null,
-    muted: false,
+    muted: savedMuted,
     ambientGain: null,
     masterGain: null,
     ensure() {
@@ -93,10 +203,19 @@
     },
     toggleMute() {
       this.muted = !this.muted;
+      try {
+        localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
       if (this.masterGain && this.ctx) {
         this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime, 0.03);
       }
       updateMuteIcons();
+      if (!this.muted) {
+        this.ensure();
+        this.playUiClick(620);
+      }
     },
     startAmbient() {
       if (!this.ctx || !this.masterGain) return;
@@ -124,6 +243,21 @@
       osc1.start();
       osc2.start();
       this.ambientGain = gain;
+    },
+    playUiClick(freq = 510) {
+      if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.32, now + 0.065);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.12);
     },
     playTick(isDownbeat) {
       if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
@@ -153,7 +287,7 @@
 
       if (quality === 'perfect') {
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, now); // D5
+        osc.frequency.setValueAtTime(587.33, now);
         osc.frequency.exponentialRampToValueAtTime(880, now + 0.18);
         osc2.type = 'sine';
         osc2.frequency.setValueAtTime(293.66, now);
@@ -249,14 +383,83 @@
       if (!btn) continue;
       const onIcon = btn.querySelector('.icon-sound-on');
       const offIcon = btn.querySelector('.icon-sound-off');
-      if (audio.muted) {
-        onIcon.classList.add('hidden');
-        offIcon.classList.remove('hidden');
-      } else {
-        onIcon.classList.remove('hidden');
-        offIcon.classList.add('hidden');
+      if (onIcon && offIcon) {
+        onIcon.classList.toggle('hidden', audio.muted);
+        offIcon.classList.toggle('hidden', !audio.muted);
       }
+      btn.setAttribute('aria-pressed', String(audio.muted));
     }
+
+    if (btnSoundMenu) {
+      btnSoundMenu.classList.toggle('muted', audio.muted);
+    }
+    if (soundMenuLabel) {
+      soundMenuLabel.textContent = audio.muted ? 'Sound: Off' : 'Sound: On';
+    }
+    if (soundStatePill) {
+      soundStatePill.textContent = audio.muted ? 'OFF' : 'ON';
+    }
+  }
+
+  function applyLevelSelection(levelId, playChime = false) {
+    if (!LEVELS[levelId]) return;
+    selectedLevelId = levelId;
+    const lvl = currentLevel();
+    try {
+      localStorage.setItem(LEVEL_KEY, levelId);
+    } catch {
+      // Ignore storage errors
+    }
+
+    levelCards.forEach((card) => {
+      const isSelected = card.dataset.level === levelId;
+      card.classList.toggle('selected', isSelected);
+      card.setAttribute('aria-checked', String(isSelected));
+    });
+
+    titleZoneName.textContent = lvl.name;
+    titleZoneBpm.textContent = `${lvl.startBpm} BPM`;
+    titleZoneDot.style.background = lvl.dotColor;
+    titleZoneDot.style.boxShadow = `0 0 10px ${lvl.dotColor}`;
+    hudLevel.textContent = lvl.name;
+
+    if (mode === 'title') {
+      metro.bpm = lvl.startBpm;
+    }
+
+    rebuildScenery();
+
+    if (playChime) {
+      audio.ensure();
+      const pitch = levelId === 'reef' ? 540 : levelId === 'twilight' ? 460 : 390;
+      audio.playUiClick(pitch);
+    }
+  }
+
+  function isMenuModalOpen() {
+    return (
+      !levelsOverlay.classList.contains('hidden') ||
+      !instructionsOverlay.classList.contains('hidden')
+    );
+  }
+
+  function closeMenuModals() {
+    levelsOverlay.classList.add('hidden');
+    instructionsOverlay.classList.add('hidden');
+  }
+
+  function openLevelsModal() {
+    audio.ensure();
+    audio.playUiClick(520);
+    instructionsOverlay.classList.add('hidden');
+    levelsOverlay.classList.remove('hidden');
+  }
+
+  function openInstructionsModal() {
+    audio.ensure();
+    audio.playUiClick(560);
+    levelsOverlay.classList.add('hidden');
+    instructionsOverlay.classList.remove('hidden');
   }
 
   // Game State
@@ -274,18 +477,17 @@
 
   // Metronome state
   const metro = {
-    bpm: 90,
-    beatAccum: 0, // seconds since last beat
+    bpm: currentLevel().startBpm,
+    beatAccum: 0,
     beatIndex: 0,
-    phase: 0, // 0..1 within current beat
-    pulseGlow: 0, // decays after each beat
+    phase: 0,
+    pulseGlow: 0,
     lastFeedback: '',
     feedbackTimer: 0,
     swingDir: 1,
     get period() {
       return 60 / this.bpm;
     },
-    // Distance in seconds to nearest beat center
     offsetSeconds() {
       const p = this.period;
       return Math.min(this.beatAccum, p - this.beatAccum);
@@ -295,7 +497,7 @@
   // Player (Nautilus Bathysphere)
   const player = {
     x: W * 0.5,
-    y: H * 0.5,
+    y: H * 0.57,
     vx: 0,
     vy: 0,
     radius: 22,
@@ -337,6 +539,7 @@
 
   // Scenery Builder
   function rebuildScenery() {
+    const baseHue = currentLevel().palette.kelpHue;
     godRays = [];
     const rayCount = Math.max(5, Math.floor(W / 220));
     for (let i = 0; i < rayCount; i++) {
@@ -361,7 +564,7 @@
         segments: 7,
         phase: Math.random() * Math.PI * 2,
         speed: 0.9 + Math.random() * 0.6,
-        hue: Math.random() > 0.35 ? 168 : 185,
+        hue: Math.random() > 0.35 ? baseHue : baseHue + 16,
         thickness: 5 + Math.random() * 5,
       });
     }
@@ -499,6 +702,7 @@
   }
 
   function spawnHazard() {
+    const lvl = currentLevel();
     const marginY = 86;
     const y = rand(marginY, H - 136);
     const kind = Math.random() < 0.56 ? 'mine' : 'jelly';
@@ -508,7 +712,7 @@
       x: W + 48,
       y,
       baseY: y,
-      vx: -(rand(96, 148) + difficulty * 65),
+      vx: -(rand(96, 148) + difficulty * 65) * lvl.hazardSpeedMult,
       r: kind === 'mine' ? rand(18, 25) : rand(17, 23),
       phase: Math.random() * Math.PI * 2,
       rot: Math.random() * Math.PI * 2,
@@ -535,6 +739,7 @@
     hudScore.textContent = Math.floor(score).toLocaleString();
     hudCombo.textContent = `x${combo}`;
     comboPill.classList.toggle('hot', combo >= 3);
+    hudLevel.textContent = currentLevel().name;
     hudDepth.textContent = `${Math.floor(depth)}m`;
     hudBpm.textContent = `${Math.round(metro.bpm)}`;
 
@@ -560,7 +765,9 @@
   }
 
   function startGame() {
+    const lvl = currentLevel();
     audio.ensure();
+    audio.playUiClick(640);
     mode = 'playing';
     score = 0;
     depth = 0;
@@ -571,7 +778,7 @@
     shakeMag = 0;
     hitFlash = 0;
 
-    metro.bpm = 90;
+    metro.bpm = lvl.startBpm;
     metro.beatAccum = 0;
     metro.beatIndex = 0;
     metro.phase = 0;
@@ -591,7 +798,6 @@
     player.glow = 0.7;
 
     resetEntities();
-    // Seed a welcoming first pearl so the screen feels alive immediately
     pearls.push({
       x: W * 0.68,
       y: H * 0.48,
@@ -603,6 +809,7 @@
       golden: false,
     });
 
+    closeMenuModals();
     titleOverlay.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
     gameoverOverlay.classList.add('hidden');
@@ -621,6 +828,7 @@
   function resumeGame() {
     if (mode !== 'paused') return;
     audio.ensure();
+    audio.playUiClick(580);
     mode = 'playing';
     pauseOverlay.classList.add('hidden');
   }
@@ -635,7 +843,9 @@
     player.angle = 0;
     player.facing = 1;
     player.invuln = 0;
+    metro.bpm = currentLevel().startBpm;
 
+    closeMenuModals();
     hudEl.classList.add('hidden');
     metroHudEl.classList.add('hidden');
     pauseOverlay.classList.add('hidden');
@@ -655,6 +865,7 @@
         // Ignore storage errors
       }
     }
+    gameoverZone.textContent = `Signal Lost · ${currentLevel().name}`;
     finalScore.textContent = Math.floor(score).toLocaleString();
     finalBest.textContent = bestScore.toLocaleString();
     finalDepth.textContent = `${Math.floor(depth)}m`;
@@ -665,15 +876,16 @@
     metroHudEl.classList.add('hidden');
   }
 
-  // Player Sonar Pulse (Metronome Action!)
+  // Player Sonar Pulse (Metronome Action)
   function triggerPulse() {
     if (mode !== 'playing') return;
     if (player.pulseCooldown > 0) return;
 
+    const lvl = currentLevel();
     audio.ensure();
     const offset = metro.offsetSeconds();
     const period = metro.period;
-    const ratio = offset / period; // 0 = exact beat, 0.5 = completely off-beat
+    const ratio = offset / period;
 
     let quality = 'off';
     let maxRadius = 115;
@@ -688,7 +900,7 @@
       perfectBeats += 1;
       combo = Math.min(8, combo + 1);
       maxCombo = Math.max(maxCombo, combo);
-      score += 25 * combo;
+      score += 25 * combo * lvl.scoreMult;
       player.pulseCooldown = 0.18;
       player.invuln = Math.max(player.invuln, 0.24);
       metro.lastFeedback = 'PERFECT!';
@@ -699,7 +911,7 @@
       maxRadius = 168;
       color = '#5cf2e2';
       dashBoost = 250;
-      score += 10 * combo;
+      score += 10 * combo * lvl.scoreMult;
       player.pulseCooldown = 0.22;
       player.invuln = Math.max(player.invuln, 0.14);
       metro.lastFeedback = 'GOOD';
@@ -715,7 +927,6 @@
     audio.playPulse(quality);
     player.glow = quality === 'perfect' ? 1.2 : 0.75;
 
-    // Gentle forward/input dash burst
     let dx = 0;
     let dy = 0;
     if (keys.has('ArrowLeft') || keys.has('KeyA')) dx -= 1;
@@ -750,6 +961,7 @@
   // Update Loop
   function update(dt) {
     time += dt;
+    const lvl = currentLevel();
 
     if (gameOverLock > 0) gameOverLock = Math.max(0, gameOverLock - dt);
     if (shakeMag > 0) shakeMag = Math.max(0, shakeMag - dt * 22);
@@ -818,9 +1030,9 @@
       }
     }
 
-    // Title idle animation
+    // Title idle animation anchored inside spacer-for-player
     if (mode === 'title') {
-      let baseY = H * 0.57;
+      let baseY = H * 0.44;
       if (titlePlayerSpacer) {
         const rect = titlePlayerSpacer.getBoundingClientRect();
         if (rect.height > 0) {
@@ -828,7 +1040,7 @@
         }
       }
       player.x = W * 0.5 + Math.sin(time * 0.7) * 18;
-      player.y = baseY + Math.sin(time * 1.45) * 11;
+      player.y = baseY + Math.sin(time * 1.45) * 10;
       player.angle = Math.cos(time * 1.45) * 0.06;
       player.facing = 1;
       player.propPhase += dt * 7;
@@ -848,8 +1060,8 @@
 
     // --- Active Gameplay Update ---
     depth += dt * 7.5;
-    score += dt * 6;
-    metro.bpm = Math.min(122, 90 + Math.floor(depth / 75) * 2);
+    score += dt * 6 * lvl.scoreMult;
+    metro.bpm = Math.min(lvl.maxBpm, lvl.startBpm + Math.floor(depth / lvl.bpmStepDepth) * 2);
 
     // Player movement
     let ax = 0;
@@ -879,11 +1091,9 @@
       if (ax > 0.1) player.facing = 1;
       else if (ax < -0.1) player.facing = -1;
     } else {
-      // Gentle underwater hover bob
       player.vy += Math.sin(time * 2.2) * 32 * dt;
     }
 
-    // Drag & speed cap
     const drag = Math.pow(0.065, dt);
     player.vx *= drag;
     player.vy *= drag;
@@ -897,7 +1107,6 @@
     player.x += player.vx * dt;
     player.y += player.vy * dt;
 
-    // Keep player inside playable underwater bounds
     const padX = 34;
     const padTop = 76;
     const padBottom = 104;
@@ -929,18 +1138,18 @@
       spawnPlayerBubble(1, speed > 260);
     }
 
-    // Spawning
+    // Spawning scaled by selected level
     pearlSpawnTimer -= dt;
     if (pearlSpawnTimer <= 0) {
       spawnPearl(Math.random() < 0.35 ? 'arc' : 'single');
-      pearlSpawnTimer = rand(1.45, 2.45);
+      pearlSpawnTimer = rand(1.45, 2.45) * lvl.pearlIntervalMult;
     }
 
     hazardSpawnTimer -= dt;
     if (hazardSpawnTimer <= 0) {
       spawnHazard();
       const diffScale = Math.max(0.58, 1 - depth / 1100);
-      hazardSpawnTimer = rand(1.1, 1.9) * diffScale;
+      hazardSpawnTimer = rand(1.1, 1.9) * diffScale * lvl.hazardIntervalMult;
     }
 
     gateSpawnTimer -= dt;
@@ -957,7 +1166,7 @@
       if (r.alpha <= 0 || r.r >= r.maxR) ambientRings.splice(i, 1);
     }
 
-    // Active shockwaves (player sonar pulse)
+    // Active shockwaves
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       const sw = shockwaves[i];
       sw.life -= dt;
@@ -965,13 +1174,12 @@
       const eased = 1 - Math.pow(1 - progress, 2.4);
       sw.r = 18 + (sw.maxR - 18) * eased;
 
-      // Shatter hazards inside shockwave
       for (let j = hazards.length - 1; j >= 0; j--) {
         const h = hazards[j];
         const dist = Math.hypot(h.x - sw.x, h.y - sw.y);
         if (dist <= sw.r + h.r * 0.75) {
           spawnParticles(h.x, h.y, 14, h.kind === 'mine' ? '#ff7c8a' : '#d68cff', 60, 220, 0.75);
-          const pts = (sw.quality === 'perfect' ? 90 : sw.quality === 'good' ? 60 : 35) * combo;
+          const pts = Math.round((sw.quality === 'perfect' ? 90 : sw.quality === 'good' ? 60 : 35) * combo * lvl.scoreMult);
           score += pts;
           addPopup(h.x, h.y - 10, `+${pts}`, sw.quality === 'perfect' ? '#ffd98a' : '#5cf2e2', 1.05);
           audio.playShatter();
@@ -980,7 +1188,6 @@
         }
       }
 
-      // Magnetize pearls inside shockwave slightly
       for (const p of pearls) {
         const dx = player.x - p.x;
         const dy = player.y - p.y;
@@ -992,7 +1199,6 @@
         }
       }
 
-      // Charge Echo Gates
       for (const g of gates) {
         if (!g.passed && Math.hypot(g.x - sw.x, g.y - sw.y) <= sw.r + g.radius * 0.7) {
           g.glow = 1;
@@ -1011,7 +1217,7 @@
         g.passed = true;
         combo = Math.min(8, combo + 1);
         maxCombo = Math.max(maxCombo, combo);
-        const pts = 150 * combo;
+        const pts = Math.round(150 * combo * lvl.scoreMult);
         score += pts;
         audio.playCollect(combo);
         spawnParticles(g.x, g.y, 18, '#ffd98a', 70, 210, 0.7);
@@ -1027,7 +1233,7 @@
       p.y = p.baseY + Math.sin(time * 2.8 + p.phase) * p.bobAmp;
 
       if (Math.hypot(p.x - player.x, p.y - player.y) < p.r + player.radius + 4) {
-        const pts = (p.golden ? 120 : 50) * combo;
+        const pts = Math.round((p.golden ? 120 : 50) * combo * lvl.scoreMult);
         score += pts;
         if (p.golden) {
           combo = Math.min(8, combo + 1);
@@ -1062,7 +1268,6 @@
           audio.playHit();
           spawnParticles(player.x, player.y, 18, '#ff6b7a', 70, 240, 0.7);
           addPopup(player.x, player.y - 28, 'HULL HIT!', '#ff8592', 1.15);
-          // Push player back slightly
           const ang = Math.atan2(player.y - h.y, player.x - h.x);
           player.vx += Math.cos(ang) * 260;
           player.vy += Math.sin(ang) * 260;
@@ -1105,19 +1310,21 @@
 
   // Rendering
   function drawBackground() {
-    // Deep ocean gradient
+    const pal = currentLevel().palette;
+
+    // Deep ocean gradient matched to active level
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, '#0a3a4f');
-    bgGrad.addColorStop(0.28, '#062538');
-    bgGrad.addColorStop(0.68, '#031524');
-    bgGrad.addColorStop(1, '#010912');
+    bgGrad.addColorStop(0, pal.top);
+    bgGrad.addColorStop(0.28, pal.mid1);
+    bgGrad.addColorStop(0.68, pal.mid2);
+    bgGrad.addColorStop(1, pal.bottom);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle sunlit surface glow at top center
+    // Subtle sunlit / bioluminescent surface glow
     const surfaceGrad = ctx.createRadialGradient(W * 0.5, -H * 0.08, 20, W * 0.5, 0, W * 0.65);
-    surfaceGrad.addColorStop(0, `rgba(116, 240, 232, ${0.22 + metro.pulseGlow * 0.05})`);
-    surfaceGrad.addColorStop(0.55, 'rgba(36, 134, 152, 0.08)');
+    surfaceGrad.addColorStop(0, `rgba(${pal.surface}, ${0.22 + metro.pulseGlow * 0.05})`);
+    surfaceGrad.addColorStop(0.55, `rgba(${pal.surface}, 0.06)`);
     surfaceGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = surfaceGrad;
     ctx.fillRect(0, 0, W, H * 0.72);
@@ -1129,8 +1336,8 @@
       const topX = ray.x + sway;
       const botX = topX + 95 + sway * 0.5;
       const grad = ctx.createLinearGradient(topX, 0, botX, H * 0.85);
-      grad.addColorStop(0, `rgba(130, 246, 238, ${ray.alpha * 1.35})`);
-      grad.addColorStop(0.6, `rgba(74, 198, 208, ${ray.alpha * 0.45})`);
+      grad.addColorStop(0, `rgba(${pal.ray}, ${ray.alpha * 1.35})`);
+      grad.addColorStop(0.6, `rgba(${pal.ray}, ${ray.alpha * 0.4})`);
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -1144,7 +1351,7 @@
     ctx.restore();
 
     // Distant ridge silhouette
-    drawRidge(farRidge, '#041d2c', 0.85, mode === 'playing' ? 12 : 4);
+    drawRidge(farRidge, pal.farRidge, 0.85, mode === 'playing' ? 12 : 4);
 
     // Background swaying kelp
     for (const k of kelpFronds) {
@@ -1166,9 +1373,11 @@
       }
       ctx.stroke();
 
-      // Tiny bioluminescent tip bulb on some fronds
       if (k.thickness > 7.8) {
-        ctx.fillStyle = `rgba(92, 242, 226, ${0.25 + metro.pulseGlow * 0.2})`;
+        ctx.fillStyle =
+          selectedLevelId === 'hadal'
+            ? `rgba(198, 126, 255, ${0.32 + metro.pulseGlow * 0.25})`
+            : `rgba(92, 242, 226, ${0.25 + metro.pulseGlow * 0.2})`;
         ctx.beginPath();
         ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
         ctx.fill();
@@ -1177,7 +1386,7 @@
     }
 
     // Foreground seabed ridge
-    drawRidge(nearRidge, '#02101a', 0.96, mode === 'playing' ? 28 : 8);
+    drawRidge(nearRidge, pal.nearRidge, 0.96, mode === 'playing' ? 28 : 8);
 
     // Marine snow
     for (const s of marineSnow) {
@@ -1231,7 +1440,6 @@
     const pulse = 1 + metro.pulseGlow * 0.08;
     ctx.scale(pulse, pulse);
 
-    // Outer glow
     const grad = ctx.createRadialGradient(0, 0, g.radius * 0.5, 0, 0, g.radius * 1.45);
     grad.addColorStop(0, `rgba(255, 217, 138, ${g.passed ? 0.06 : 0.2 + g.glow * 0.22})`);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1240,7 +1448,6 @@
     ctx.arc(0, 0, g.radius * 1.45, 0, Math.PI * 2);
     ctx.fill();
 
-    // Brass ring ellipse
     ctx.strokeStyle = g.passed ? 'rgba(92, 242, 226, 0.38)' : '#e4b45c';
     ctx.lineWidth = 6;
     ctx.beginPath();
@@ -1275,7 +1482,6 @@
     ctx.arc(0, 0, glowR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Core pearl
     const core = ctx.createRadialGradient(-p.r * 0.3, -p.r * 0.35, 1, 0, 0, p.r);
     if (p.golden) {
       core.addColorStop(0, '#fff9e1');
@@ -1291,7 +1497,6 @@
     ctx.arc(0, 0, p.r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle specular glint
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.beginPath();
     ctx.arc(-p.r * 0.33, -p.r * 0.33, p.r * 0.24, 0, Math.PI * 2);
@@ -1307,7 +1512,6 @@
 
     if (h.kind === 'mine') {
       ctx.rotate(h.rot);
-      // Warning glow
       const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, h.r * 1.9);
       glow.addColorStop(0, `rgba(255, 86, 106, ${0.32 + h.pulseBoost * 0.25})`);
       glow.addColorStop(1, 'rgba(255, 86, 106, 0)');
@@ -1316,7 +1520,6 @@
       ctx.arc(0, 0, h.r * 1.9, 0, Math.PI * 2);
       ctx.fill();
 
-      // Spikes
       ctx.strokeStyle = '#33222b';
       ctx.lineWidth = 5;
       ctx.lineCap = 'round';
@@ -1334,7 +1537,6 @@
         ctx.fill();
       }
 
-      // Iron body
       const body = ctx.createRadialGradient(-h.r * 0.28, -h.r * 0.28, 2, 0, 0, h.r);
       body.addColorStop(0, '#5a3d49');
       body.addColorStop(0.65, '#2b1b24');
@@ -1344,13 +1546,11 @@
       ctx.arc(0, 0, h.r * 0.92, 0, Math.PI * 2);
       ctx.fill();
 
-      // Pulsing core eye
       ctx.fillStyle = h.pulseBoost > 0.35 ? '#ffb3bc' : '#ff4d63';
       ctx.beginPath();
       ctx.arc(0, 0, h.r * 0.32, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Abyssal Jellyfish
       const glow = ctx.createRadialGradient(0, -2, 2, 0, 0, h.r * 2.1);
       glow.addColorStop(0, `rgba(216, 124, 255, ${0.42 + h.pulseBoost * 0.2})`);
       glow.addColorStop(1, 'rgba(180, 90, 255, 0)');
@@ -1359,7 +1559,6 @@
       ctx.arc(0, 0, h.r * 2.1, 0, Math.PI * 2);
       ctx.fill();
 
-      // Tentacles
       ctx.strokeStyle = 'rgba(216, 146, 255, 0.72)';
       ctx.lineWidth = 2.4;
       ctx.lineCap = 'round';
@@ -1372,7 +1571,6 @@
         ctx.stroke();
       }
 
-      // Bell
       const bell = ctx.createRadialGradient(0, -h.r * 0.25, 2, 0, 0, h.r);
       bell.addColorStop(0, '#f4d9ff');
       bell.addColorStop(0.55, '#b86bff');
@@ -1393,7 +1591,6 @@
     ctx.save();
     ctx.translate(player.x, player.y);
 
-    // Subtle invulnerability blink
     if (player.invuln > 0 && mode === 'playing') {
       if (Math.floor(time * 16) % 2 === 0) ctx.globalAlpha = 0.58;
     }
@@ -1401,7 +1598,6 @@
     ctx.rotate(player.angle);
     ctx.scale(player.facing, 1);
 
-    // Headlamp volumetric beam
     const beam = ctx.createLinearGradient(16, 0, 210, 0);
     beam.addColorStop(0, `rgba(255, 236, 178, ${0.26 + player.glow * 0.14})`);
     beam.addColorStop(0.55, 'rgba(92, 242, 226, 0.08)');
@@ -1415,7 +1611,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Soft bioluminescent aura
     const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, 48 + player.glow * 18);
     aura.addColorStop(0, `rgba(92, 242, 226, ${0.24 + player.glow * 0.3})`);
     aura.addColorStop(1, 'rgba(92, 242, 226, 0)');
@@ -1424,7 +1619,6 @@
     ctx.arc(0, 0, 48 + player.glow * 18, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tail propeller fin
     const finSwing = Math.sin(player.propPhase) * 6;
     ctx.fillStyle = '#c8953b';
     ctx.strokeStyle = '#ffe5a3';
@@ -1438,7 +1632,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Nautilus brass hull body
     const hullGrad = ctx.createRadialGradient(-4, -10, 3, 0, 0, 26);
     hullGrad.addColorStop(0, '#ffe39c');
     hullGrad.addColorStop(0.55, '#c9933c');
@@ -1448,19 +1641,16 @@
     ctx.ellipse(0, 0, 25, 19, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hull dark rim
     ctx.strokeStyle = '#40290d';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Nautilus spiral accent on rear shell
     ctx.strokeStyle = 'rgba(255, 236, 186, 0.55)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(-8, 1, 7, 0.2, Math.PI * 1.85);
     ctx.stroke();
 
-    // Glass dome viewport
     const domeGrad = ctx.createRadialGradient(11, -5, 1.5, 8, -1, 13);
     domeGrad.addColorStop(0, '#effffe');
     domeGrad.addColorStop(0.45, '#5cf2e2');
@@ -1474,13 +1664,11 @@
     ctx.lineWidth = 2.4;
     ctx.stroke();
 
-    // Viewport specular glint
     ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
     ctx.beginPath();
     ctx.ellipse(11, -6, 3.6, 2, -0.45, 0, Math.PI * 2);
     ctx.fill();
 
-    // Top periscope / metronome antenna
     ctx.strokeStyle = '#e4b45c';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -1582,7 +1770,6 @@
     const cx = mw / 2;
     const cy = mh - 14;
 
-    // Backing pill bar
     metroCtx.fillStyle = 'rgba(4, 22, 34, 0.7)';
     metroCtx.strokeStyle = 'rgba(124, 225, 220, 0.3)';
     metroCtx.lineWidth = 1.4;
@@ -1590,7 +1777,6 @@
     metroCtx.fill();
     metroCtx.stroke();
 
-    // Sweet-spot center zone
     const sweetW = 46;
     const offsetRatio = metro.offsetSeconds() / metro.period;
     const inSweet = offsetRatio <= 0.16;
@@ -1598,7 +1784,6 @@
     roundRect(metroCtx, cx - sweetW / 2, 22, sweetW, 38, 18);
     metroCtx.fill();
 
-    // Converging beat pips (left & right travel toward center)
     const travel = 96;
     const distFromCenter = (1 - metro.phase) * travel;
     const pipAlpha = 0.25 + metro.phase * 0.75;
@@ -1610,7 +1795,6 @@
       metroCtx.fill();
     }
 
-    // Central brass target diamond
     metroCtx.save();
     metroCtx.translate(cx, 41);
     const scale = 1 + metro.pulseGlow * 0.42;
@@ -1622,7 +1806,6 @@
     metroCtx.fillRect(-7, -7, 14, 14);
     metroCtx.restore();
 
-    // Subtle pendulum needle swinging above the pivot
     const swing = Math.sin((metro.beatIndex + metro.phase) * Math.PI) * 0.56;
     metroCtx.save();
     metroCtx.translate(cx, cy + 4);
@@ -1689,8 +1872,13 @@
 
   window.addEventListener('keydown', (e) => {
     const code = e.code;
+    const isInteractiveFocus =
+      e.target && ['BUTTON', 'A', 'INPUT', 'SELECT'].includes(e.target.tagName);
+
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
-      e.preventDefault();
+      if (!(isInteractiveFocus && code === 'Space' && mode !== 'playing')) {
+        e.preventDefault();
+      }
     }
     keys.add(code);
 
@@ -1699,7 +1887,19 @@
       return;
     }
 
-    if (code === 'KeyP' || code === 'Escape') {
+    if (code === 'Escape') {
+      if (isMenuModalOpen()) {
+        audio.ensure();
+        audio.playUiClick(400);
+        closeMenuModals();
+        return;
+      }
+      if (mode === 'playing') pauseGame();
+      else if (mode === 'paused') resumeGame();
+      return;
+    }
+
+    if (code === 'KeyP') {
       if (mode === 'playing') pauseGame();
       else if (mode === 'paused') resumeGame();
       return;
@@ -1708,17 +1908,17 @@
     if (code === 'Space') {
       if (mode === 'playing') {
         triggerPulse();
-      } else if (mode === 'title') {
+      } else if (mode === 'title' && !isMenuModalOpen() && !isInteractiveFocus) {
         startGame();
-      } else if (mode === 'gameover' && gameOverLock <= 0) {
+      } else if (mode === 'gameover' && gameOverLock <= 0 && !isInteractiveFocus) {
         startGame();
       }
     }
 
     if (code === 'Enter') {
-      if (mode === 'title') startGame();
-      else if (mode === 'paused') resumeGame();
-      else if (mode === 'gameover' && gameOverLock <= 0) startGame();
+      if (mode === 'title' && !isMenuModalOpen() && !isInteractiveFocus) startGame();
+      else if (mode === 'paused' && !isInteractiveFocus) resumeGame();
+      else if (mode === 'gameover' && gameOverLock <= 0 && !isInteractiveFocus) startGame();
     }
   });
 
@@ -1750,23 +1950,77 @@
     pointer.active = false;
   });
 
-  // UI Buttons
+  // Close modals when clicking the dark backdrop outside the card
+  levelsOverlay.addEventListener('click', (e) => {
+    if (e.target === levelsOverlay) {
+      audio.ensure();
+      audio.playUiClick(400);
+      closeMenuModals();
+    }
+  });
+
+  instructionsOverlay.addEventListener('click', (e) => {
+    if (e.target === instructionsOverlay) {
+      audio.ensure();
+      audio.playUiClick(400);
+      closeMenuModals();
+    }
+  });
+
+  // Main Menu & Modal Buttons
   btnStart.addEventListener('click', startGame);
+  btnLevels.addEventListener('click', openLevelsModal);
+  btnInstructions.addEventListener('click', openInstructionsModal);
+
+  btnLevelsBack.addEventListener('click', () => {
+    audio.ensure();
+    audio.playUiClick(400);
+    closeMenuModals();
+  });
+  btnLevelsPlay.addEventListener('click', startGame);
+
+  btnInstructionsBack.addEventListener('click', () => {
+    audio.ensure();
+    audio.playUiClick(400);
+    closeMenuModals();
+  });
+  btnInstructionsPlay.addEventListener('click', startGame);
+
+  levelCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      applyLevelSelection(card.dataset.level, true);
+    });
+  });
+
+  // In-game & Pause & Game Over Buttons
   btnPause.addEventListener('click', pauseGame);
   btnResume.addEventListener('click', resumeGame);
   btnRestartPause.addEventListener('click', startGame);
+  btnMenuPause.addEventListener('click', () => {
+    audio.ensure();
+    audio.playUiClick(430);
+    showTitle();
+  });
   btnRetry.addEventListener('click', startGame);
-  btnTitle.addEventListener('click', showTitle);
+  btnTitle.addEventListener('click', () => {
+    audio.ensure();
+    audio.playUiClick(430);
+    showTitle();
+  });
 
+  // Synced Mute / Sound Buttons
   for (const btn of muteButtons) {
+    if (!btn) continue;
     btn.addEventListener('click', () => {
-      audio.ensure();
       audio.toggleMute();
     });
   }
 
   // Initialize
+  updateMuteIcons();
+  applyLevelSelection(selectedLevelId, false);
   resize();
   showTitle();
   requestAnimationFrame(loop);
 })();
+

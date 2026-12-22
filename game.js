@@ -10,6 +10,7 @@
   const hudEl = document.getElementById('hud');
   const metroHudEl = document.getElementById('metronome-hud');
   const titleOverlay = document.getElementById('title-overlay');
+  const stageSelectOverlay = document.getElementById('stage-select-overlay');
   const levelsOverlay = document.getElementById('levels-overlay');
   const instructionsOverlay = document.getElementById('instructions-overlay');
   const pauseOverlay = document.getElementById('pause-overlay');
@@ -51,6 +52,7 @@
   const btnLevel2 = document.getElementById('btn-level2');
   const btnLevel3 = document.getElementById('btn-level3');
   const btnLevels = document.getElementById('btn-levels');
+  const btnZones = document.getElementById('btn-zones');
   const btnInstructions = document.getElementById('btn-instructions');
   const btnSoundMenu = document.getElementById('btn-sound-menu');
   const soundMenuLabel = document.getElementById('sound-menu-label');
@@ -58,6 +60,10 @@
 
   const btnLevelsBack = document.getElementById('btn-levels-back');
   const btnLevelsPlay = document.getElementById('btn-levels-play');
+  const btnStageSelectBack = document.getElementById('btn-stage-select-back');
+  const btnStageSelectEndless = document.getElementById('btn-stage-select-endless');
+  const level2Status = document.getElementById('level2-status');
+  const level3Status = document.getElementById('level3-status');
   const levelCards = Array.from(document.querySelectorAll('.level-card'));
 
   const btnInstructionsBack = document.getElementById('btn-instructions-back');
@@ -246,15 +252,17 @@
   function updateLevel2UnlockUi() {
     btnLevel2.disabled = !level2Unlocked;
     btnLevel2.setAttribute('aria-disabled', String(!level2Unlocked));
-    btnLevel2.textContent = level2Unlocked ? 'Level 2 · 8 Coins' : 'Level 2 · Locked';
     btnLevel2.title = level2Unlocked ? 'Play Level 2' : 'Complete Level 1 to unlock';
+    level2Status.textContent = level2Unlocked ? 'Ready' : 'Locked';
+    btnLevel2.classList.toggle('locked', !level2Unlocked);
   }
 
   function updateLevel3UnlockUi() {
     btnLevel3.disabled = !level3Unlocked;
     btnLevel3.setAttribute('aria-disabled', String(!level3Unlocked));
-    btnLevel3.textContent = level3Unlocked ? 'Level 3 · 10 Coins' : 'Level 3 · Locked';
     btnLevel3.title = level3Unlocked ? 'Play Level 3' : 'Complete Level 2 to unlock';
+    level3Status.textContent = level3Unlocked ? 'Ready' : 'Locked';
+    btnLevel3.classList.toggle('locked', !level3Unlocked);
   }
 
   titleBest.textContent = bestScore.toLocaleString();
@@ -538,19 +546,30 @@
 
   function isMenuModalOpen() {
     return (
+      !stageSelectOverlay.classList.contains('hidden') ||
       !levelsOverlay.classList.contains('hidden') ||
       !instructionsOverlay.classList.contains('hidden')
     );
   }
 
   function closeMenuModals() {
+    stageSelectOverlay.classList.add('hidden');
     levelsOverlay.classList.add('hidden');
     instructionsOverlay.classList.add('hidden');
+  }
+
+  function openStageSelect() {
+    audio.ensure();
+    audio.playUiClick(520);
+    levelsOverlay.classList.add('hidden');
+    instructionsOverlay.classList.add('hidden');
+    stageSelectOverlay.classList.remove('hidden');
   }
 
   function openLevelsModal() {
     audio.ensure();
     audio.playUiClick(520);
+    stageSelectOverlay.classList.add('hidden');
     instructionsOverlay.classList.add('hidden');
     levelsOverlay.classList.remove('hidden');
   }
@@ -558,6 +577,7 @@
   function openInstructionsModal() {
     audio.ensure();
     audio.playUiClick(560);
+    stageSelectOverlay.classList.add('hidden');
     levelsOverlay.classList.add('hidden');
     instructionsOverlay.classList.remove('hidden');
   }
@@ -3509,6 +3529,14 @@
   });
 
   // Close modals when clicking the dark backdrop outside the card
+  stageSelectOverlay.addEventListener('click', (e) => {
+    if (e.target === stageSelectOverlay) {
+      audio.ensure();
+      audio.playUiClick(400);
+      closeMenuModals();
+    }
+  });
+
   levelsOverlay.addEventListener('click', (e) => {
     if (e.target === levelsOverlay) {
       audio.ensure();
@@ -3534,8 +3562,16 @@
   btnLevel3.addEventListener('click', () => {
     if (level3Unlocked) startGame('level3');
   });
-  btnLevels.addEventListener('click', openLevelsModal);
+  btnLevels.addEventListener('click', openStageSelect);
+  btnZones.addEventListener('click', openLevelsModal);
   btnInstructions.addEventListener('click', openInstructionsModal);
+
+  btnStageSelectBack.addEventListener('click', () => {
+    audio.ensure();
+    audio.playUiClick(400);
+    closeMenuModals();
+  });
+  btnStageSelectEndless.addEventListener('click', () => startGame('endless'));
 
   btnLevelsBack.addEventListener('click', () => {
     audio.ensure();

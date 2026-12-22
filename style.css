@@ -395,6 +395,7 @@ body {
 
 .primary-btn:focus-visible,
 .menu-btn:focus-visible,
+.stage-select-card:focus-visible,
 .secondary-btn:focus-visible,
 .icon-btn:focus-visible,
 .level-card:focus-visible {
@@ -648,6 +649,132 @@ kbd {
 
 .modal-card.modal-wide {
   width: min(94vw, 680px);
+}
+
+.stage-select-overlay:not(.hidden) {
+  animation: stageOverlayIn 0.2s ease-out both;
+}
+
+.stage-select-overlay:not(.hidden) .modal-card {
+  animation: stageCardPanelIn 0.28s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.stage-select-list {
+  width: 100%;
+  display: grid;
+  gap: 10px;
+}
+
+.stage-select-card {
+  min-height: 92px;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid rgba(124, 225, 220, 0.3);
+  border-radius: 15px;
+  background: linear-gradient(110deg, rgba(14, 53, 69, 0.92), rgba(4, 22, 35, 0.94));
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, opacity 0.18s ease;
+  animation: stageCardEnter 0.32s ease-out both;
+}
+
+.stage-select-card:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.stage-select-card:nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+.stage-select-card:not(:disabled):hover {
+  transform: translateY(-3px) scale(1.01);
+  border-color: var(--brass-bright);
+  background: linear-gradient(110deg, rgba(24, 76, 91, 0.96), rgba(7, 32, 45, 0.98));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35), 0 0 20px rgba(92, 242, 226, 0.16);
+}
+
+.stage-select-card:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+.stage-select-card:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.stage-number {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 217, 138, 0.55);
+  background: rgba(228, 180, 92, 0.14);
+  color: var(--brass-bright);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.stage-card-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stage-card-title {
+  color: #f4fffe;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.stage-card-description {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.stage-card-status {
+  min-width: 78px;
+  padding: 6px 10px;
+  border: 1px solid rgba(92, 242, 226, 0.38);
+  border-radius: 999px;
+  background: rgba(92, 242, 226, 0.12);
+  color: var(--cyan);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.stage-select-card:disabled .stage-card-status {
+  border-color: rgba(152, 193, 199, 0.25);
+  background: rgba(152, 193, 199, 0.08);
+  color: var(--text-muted);
+}
+
+@keyframes stageOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes stageCardPanelIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes stageCardEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .modal-header {
@@ -998,6 +1125,15 @@ kbd {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-select-overlay:not(.hidden),
+  .stage-select-overlay:not(.hidden) .modal-card,
+  .stage-select-card {
+    animation: none;
+    transition: none;
+  }
 }
 
 @media (max-width: 680px) {

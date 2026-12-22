@@ -928,10 +928,31 @@
 
   function spawnHazard() {
     const lvl = currentLevel();
-    const marginY = 86;
-    const y = rand(marginY, H - 136);
-    const kind = Math.random() < 0.56 ? 'mine' : 'jelly';
+    const roll = Math.random();
+    const kind = roll < 0.42 ? 'mine' : roll < 0.74 ? 'jelly' : 'urchin';
     const difficulty = Math.min(1, depth / 600);
+
+    if (kind === 'urchin') {
+      const r = rand(17, 22);
+      const floorY = H - 56;
+      hazards.push({
+        kind: 'urchin',
+        x: W + 48,
+        y: floorY - r * 0.72,
+        baseY: floorY - r * 0.72,
+        vx: -(rand(115, 168) + difficulty * 70) * lvl.hazardSpeedMult,
+        r,
+        phase: Math.random() * Math.PI * 2,
+        rot: 0,
+        rotSpeed: -4.2,
+        swayAmp: 0,
+        pulseBoost: 0,
+      });
+      return;
+    }
+
+    const marginY = 86;
+    const y = rand(marginY, H - 150);
     hazards.push({
       kind,
       x: W + 48,
@@ -1641,16 +1662,28 @@
       if (p.x < -40) pearls.splice(i, 1);
     }
 
-    // Hazards
+    // Hazards with accurate diver AABB-vs-circle collision detection
+    const pHalfW = player.width * 0.42;
+    const pHalfH = player.height * 0.44;
     for (let i = hazards.length - 1; i >= 0; i--) {
       const h = hazards[i];
       h.x += h.vx * dt;
-      h.y = h.baseY + Math.sin(time * (h.kind === 'jelly' ? 2.4 : 1.3) + h.phase) * h.swayAmp;
+      if (h.kind === 'urchin') {
+        h.y = H - 56 - h.r * 0.72;
+      } else {
+        h.y = h.baseY + Math.sin(time * (h.kind === 'jelly' ? 2.4 : 1.3) + h.phase) * h.swayAmp;
+      }
       h.rot += h.rotSpeed * dt;
       h.pulseBoost = Math.max(0, h.pulseBoost - dt * 3.5);
 
-      const dist = Math.hypot(h.x - player.x, h.y - player.y);
-      if (dist < h.r * 0.8 + player.radius * 0.78) {
+      // Closest point on player body box to hazard center
+      const closestX = clamp(h.x, player.x - pHalfW, player.x + pHalfW);
+      const closestY = clamp(h.y, player.y - pHalfH, player.y + pHalfH);
+      const dx = h.x - closestX;
+      const dy = h.y - closestY;
+      const hitRadius = h.r * 0.76;
+
+      if (dx * dx + dy * dy < hitRadius * hitRadius) {
         if (player.invuln <= 0) {
           hull -= 1;
           combo = 1;
@@ -1661,8 +1694,10 @@
           spawnParticles(player.x, player.y, 18, '#ff6b7a', 70, 240, 0.7);
           addPopup(player.x, player.y - 28, 'HULL HIT!', '#ff8592', 1.15);
           const ang = Math.atan2(player.y - h.y, player.x - h.x);
-          player.vx += Math.cos(ang) * 260;
-          player.vy += Math.sin(ang) * 260;
+          player.vx += Math.cos(ang) * 240;
+          player.vy = Math.min(player.vy - 180, -240);
+          player.grounded = false;
+          player.standingPlat = null;
           hazards.splice(i, 1);
           updateHud();
           if (hull <= 0) {
@@ -2424,6 +2459,36 @@
       ctx.beginPath();
       ctx.arc(0, 0, h.r * 0.32, 0, Math.PI * 2);
       ctx.fill();
+    } else if (h.kind === 'urchin') {
+      // Rolling seabed sea-urchin spike hazard (jump over!)
+      ctx.rotate(h.rot);
+      const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, h.r * 1.75);
+      glow.addColorStop(0, `rgba(255, 118, 92, ${0.34 + h.pulseBoost * 0.25})`);
+      glow.addColorStop(1, 'rgba(255, 118, 92, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r * 1.75, 0, Math.PI * 2);
+      ctx.fill();
+
+      const spikes = 10;
+      ctx.strokeStyle = '#ff7b61';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      for (let s = 0; s < spikes; s++) {
+        const a = (s / spikes) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (h.r * 0.45), Math.sin(a) * (h.r * 0.45));
+        ctx.lineTo(Math.cos(a) * (h.r * 1.24), Math.sin(a) * (h.r * 1.24));
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#361926';
+      ctx.strokeStyle = '#ff8b73';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     } else {
       const glow = ctx.createRadialGradient(0, -2, 2, 0, 0, h.r * 2.1);
       glow.addColorStop(0, `rgba(216, 124, 255, ${0.42 + h.pulseBoost * 0.2})`);

@@ -678,27 +678,35 @@
       });
     }
 
-    // Ancient stone & brass-rimmed glowing underwater platforms
+    // Ancient stone & brass-rimmed static and moving underwater platforms
     platforms = [];
     const platConfigs = [
-      { fx: 0.15, fy: 0.78, w: Math.min(185, Math.max(125, W * 0.145)), pillar: true },
-      { fx: 0.5, fy: 0.83, w: Math.min(220, Math.max(145, W * 0.17)), pillar: true },
-      { fx: 0.84, fy: 0.75, w: Math.min(180, Math.max(120, W * 0.14)), pillar: true },
+      // Static grounded pillar platforms
+      { fx: 0.14, fy: 0.8, w: Math.min(180, Math.max(120, W * 0.14)), pillar: true, moveType: 'static', range: 0, speed: 0 },
+      { fx: 0.5, fy: 0.84, w: Math.min(220, Math.max(145, W * 0.17)), pillar: true, moveType: 'static', range: 0, speed: 0 },
+      { fx: 0.86, fy: 0.78, w: Math.min(176, Math.max(120, W * 0.14)), pillar: true, moveType: 'static', range: 0, speed: 0 },
+      // Moving platforms with different speeds & paths
+      { fx: 0.31, fy: 0.65, w: 132, pillar: false, moveType: 'horizontal', range: Math.min(95, W * 0.08), speed: 0.85 },
+      { fx: 0.7, fy: 0.62, w: 128, pillar: false, moveType: 'vertical', range: 52, speed: 1.25 },
     ];
-    if (W >= 960) {
-      platConfigs.push({ fx: 0.31, fy: 0.63, w: 132, pillar: false });
-      platConfigs.push({ fx: 0.71, fy: 0.61, w: 128, pillar: false });
+    if (W >= 900) {
+      platConfigs.push({ fx: 0.5, fy: 0.48, w: 118, pillar: false, moveType: 'horizontal', range: Math.min(140, W * 0.11), speed: 1.65 });
     }
     platConfigs.forEach((cfg, idx) => {
       platforms.push({
         x: W * cfg.fx,
         y: H * cfg.fy,
+        baseX: W * cfg.fx,
         baseY: H * cfg.fy,
+        dx: 0,
+        dy: 0,
         w: cfg.w,
         h: 22,
         pillar: cfg.pillar,
-        bobPhase: idx * 1.4,
-        bobAmp: cfg.pillar ? 0 : 7,
+        moveType: cfg.moveType,
+        moveRange: cfg.range,
+        moveSpeed: cfg.speed,
+        bobPhase: idx * 1.35,
         glow: 0,
         lightColor: pal.lightColors[idx % pal.lightColors.length],
         vines: Array.from({ length: 3 + (idx % 2) }, (_, v) => ({
@@ -1240,11 +1248,17 @@
       gl.y = gl.baseY + Math.sin(time * gl.speed + gl.phase) * 10;
     }
 
-    // Floating platforms gentle bobbing
+    // Update static & moving platforms and track frame deltas for smooth riding
     for (const plat of platforms) {
-      if (plat.bobAmp > 0) {
-        plat.y = plat.baseY + Math.sin(time * 1.15 + plat.bobPhase) * plat.bobAmp;
+      const prevX = plat.x;
+      const prevY = plat.y;
+      if (plat.moveType === 'horizontal') {
+        plat.x = plat.baseX + Math.sin(time * plat.moveSpeed + plat.bobPhase) * plat.moveRange;
+      } else if (plat.moveType === 'vertical') {
+        plat.y = plat.baseY + Math.sin(time * plat.moveSpeed + plat.bobPhase) * plat.moveRange;
       }
+      plat.dx = plat.x - prevX;
+      plat.dy = plat.y - prevY;
       plat.glow = Math.max(0, plat.glow - dt * 1.9);
     }
 
@@ -1422,6 +1436,12 @@
     }
     player.vy += gravity * dt;
     if (player.vy > 560) player.vy = 560;
+
+    // Carry player smoothly with moving platform when standing on it
+    if (player.grounded && player.standingPlat) {
+      player.x += player.standingPlat.dx;
+      player.y += player.standingPlat.dy;
+    }
 
     const halfH = player.height * 0.5;
     const halfFootW = player.width * 0.42;

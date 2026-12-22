@@ -545,8 +545,10 @@
     angle: 0,
     facing: 1,
     grounded: false,
+    standingPlat: null,
     coyoteTimer: 0,
     jumpBuffer: 0,
+    dropThroughTimer: 0,
     jumpsLeft: 2,
     walkPhase: 0,
     squashX: 1,
@@ -1009,8 +1011,10 @@
     player.angle = 0;
     player.facing = 1;
     player.grounded = false;
+    player.standingPlat = null;
     player.coyoteTimer = 0;
     player.jumpBuffer = 0;
+    player.dropThroughTimer = 0;
     player.jumpsLeft = 2;
     player.squashX = 1;
     player.squashY = 1;
@@ -1349,14 +1353,17 @@
     score += dt * 6 * lvl.scoreMult;
     metro.bpm = Math.min(lvl.maxBpm, lvl.startBpm + Math.floor(depth / lvl.bpmStepDepth) * 2);
 
-    // Horizontal movement (A/D or Left/Right)
+    // Horizontal movement (A/D or Left/Right) with snappy turn-around
     let moveDir = 0;
     if (keys.has('ArrowLeft') || keys.has('KeyA')) moveDir -= 1;
     if (keys.has('ArrowRight') || keys.has('KeyD')) moveDir += 1;
 
-    const maxMoveSpeed = 320;
-    const accel = player.grounded ? 1950 : 1380;
-    const friction = player.grounded ? 1650 : 620;
+    const maxMoveSpeed = 335;
+    const reversing = moveDir !== 0 && Math.sign(player.vx) !== 0 && Math.sign(player.vx) !== moveDir;
+    const accel = player.grounded
+      ? reversing ? 3200 : 2150
+      : reversing ? 2100 : 1480;
+    const friction = player.grounded ? 1900 : 680;
 
     if (moveDir !== 0) {
       player.vx += moveDir * accel * dt;
@@ -1368,9 +1375,21 @@
       else player.vx -= Math.sign(player.vx) * decel;
     }
 
+    // Drop through one-way platforms with S / ArrowDown
+    if (player.dropThroughTimer > 0) {
+      player.dropThroughTimer = Math.max(0, player.dropThroughTimer - dt);
+    }
+    if ((keys.has('ArrowDown') || keys.has('KeyS')) && player.grounded && player.standingPlat) {
+      player.dropThroughTimer = 0.22;
+      player.grounded = false;
+      player.standingPlat = null;
+      player.y += 6;
+      player.vy = 90;
+    }
+
     // Coyote time & jump buffer
     if (player.grounded) {
-      player.coyoteTimer = 0.12;
+      player.coyoteTimer = 0.13;
       player.jumpsLeft = 2;
     } else {
       player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
@@ -1382,26 +1401,34 @@
     // Execute buffered jump (ground/coyote jump or double jump in water)
     if (player.jumpBuffer > 0 && (player.coyoteTimer > 0 || player.jumpsLeft > 0)) {
       const isFirstJump = player.coyoteTimer > 0;
-      player.vy = isFirstJump ? -485 : -435;
+      player.vy = isFirstJump ? -505 : -445;
       player.grounded = false;
+      player.standingPlat = null;
       player.coyoteTimer = 0;
       player.jumpBuffer = 0;
       player.jumpsLeft = isFirstJump ? 1 : Math.max(0, player.jumpsLeft - 1);
-      player.squashX = 0.8;
-      player.squashY = 1.24;
+      player.squashX = 0.78;
+      player.squashY = 1.25;
       spawnPlayerBubble(isFirstJump ? 6 : 9, true);
       audio.playUiClick(isFirstJump ? 420 : 540);
     }
 
-    // Gentle underwater gravity
-    const gravity = 920;
+    // Tuned underwater gravity: lighter apex hang-time, snappier fall
+    let gravity = 920;
+    if (!player.grounded && Math.abs(player.vy) < 90) {
+      gravity = 700;
+    } else if (player.vy > 0) {
+      gravity = 1120;
+    }
     player.vy += gravity * dt;
-    if (player.vy > 520) player.vy = 520;
+    if (player.vy > 560) player.vy = 560;
 
-    const prevBottom = player.y + player.height * 0.5;
+    const halfH = player.height * 0.5;
+    const halfFootW = player.width * 0.42;
+    const prevBottom = player.y + halfH;
     player.x += player.vx * dt;
     player.y += player.vy * dt;
-    const newBottom = player.y + player.height * 0.5;
+    const newBottom = player.y + halfH;
 
     // Horizontal screen bounds
     const padX = 28;
@@ -1421,15 +1448,19 @@
     }
 
     const wasGrounded = player.grounded;
+    const prevPlat = player.standingPlat;
     player.grounded = false;
+    player.standingPlat = null;
 
-    // Solid one-way collision on underwater glowing stone platforms
-    if (player.vy >= 0) {
+    // Accurate swept one-way collision on glowing stone platforms
+    if (player.vy >= 0 && player.dropThroughTimer <= 0) {
       for (const plat of platforms) {
         const halfW = plat.w * 0.5;
-        const inX = player.x + 12 > plat.x - halfW && player.x - 12 < plat.x + halfW;
-        if (inX && prevBottom <= plat.y + 12 && newBottom >= plat.y) {
-          player.y = plat.y - player.height * 0.5;
+        const inX = player.x + halfFootW > plat.x - halfW && player.x - halfFootW < plat.x + halfW;
+        const ridingSame = wasGrounded && prevPlat === plat && inX && Math.abs(newBottom - plat.y) <= 14;
+        const crossedTop = inX && prevBottom <= plat.y + 8 && newBottom >= plat.y;
+        if (ridingSame || crossedTop) {
+          player.y = plat.y - halfH;
           if (!wasGrounded && player.vy > 140) {
             player.squashX = 1.22;
             player.squashY = 0.8;
@@ -1437,6 +1468,7 @@
           }
           player.vy = 0;
           player.grounded = true;
+          player.standingPlat = plat;
           plat.glow = Math.max(plat.glow, 0.85);
           break;
         }
@@ -1445,8 +1477,8 @@
 
     // Solid seabed floor collision
     const floorY = H - 56;
-    if (player.y + player.height * 0.5 >= floorY) {
-      player.y = floorY - player.height * 0.5;
+    if (player.y + halfH >= floorY) {
+      player.y = floorY - halfH;
       if (!wasGrounded && player.vy > 140) {
         player.squashX = 1.22;
         player.squashY = 0.8;

@@ -533,15 +533,24 @@
     },
   };
 
-  // Player (Nautilus Bathysphere)
+  // Player (2D Deep-Sea Diver / Aquanaut)
   const player = {
     x: W * 0.5,
     y: H * 0.57,
     vx: 0,
     vy: 0,
     radius: 22,
+    width: 28,
+    height: 46,
     angle: 0,
     facing: 1,
+    grounded: false,
+    coyoteTimer: 0,
+    jumpBuffer: 0,
+    jumpsLeft: 2,
+    walkPhase: 0,
+    squashX: 1,
+    squashY: 1,
     invuln: 0,
     pulseCooldown: 0,
     propPhase: 0,
@@ -999,6 +1008,12 @@
     player.vy = 0;
     player.angle = 0;
     player.facing = 1;
+    player.grounded = false;
+    player.coyoteTimer = 0;
+    player.jumpBuffer = 0;
+    player.jumpsLeft = 2;
+    player.squashX = 1;
+    player.squashY = 1;
     player.invuln = 0.8;
     player.pulseCooldown = 0;
     player.glow = 0.7;
@@ -1329,58 +1344,67 @@
       return;
     }
 
-    // --- Active Gameplay Update ---
+    // --- Active Gameplay Update (Smooth Left / Right / Jump) ---
     depth += dt * 7.5;
     score += dt * 6 * lvl.scoreMult;
     metro.bpm = Math.min(lvl.maxBpm, lvl.startBpm + Math.floor(depth / lvl.bpmStepDepth) * 2);
 
-    // Player movement
-    let ax = 0;
-    let ay = 0;
-    if (keys.has('ArrowLeft') || keys.has('KeyA')) ax -= 1;
-    if (keys.has('ArrowRight') || keys.has('KeyD')) ax += 1;
-    if (keys.has('ArrowUp') || keys.has('KeyW')) ay -= 1;
-    if (keys.has('ArrowDown') || keys.has('KeyS')) ay += 1;
+    // Horizontal movement (A/D or Left/Right)
+    let moveDir = 0;
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) moveDir -= 1;
+    if (keys.has('ArrowRight') || keys.has('KeyD')) moveDir += 1;
 
-    if (ax === 0 && ay === 0 && pointer.active) {
-      const dx = pointer.x - player.x;
-      const dy = pointer.y - player.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 18) {
-        ax = dx / dist;
-        ay = dy / dist;
-      }
-    }
+    const maxMoveSpeed = 320;
+    const accel = player.grounded ? 1950 : 1380;
+    const friction = player.grounded ? 1650 : 620;
 
-    if (ax !== 0 || ay !== 0) {
-      const len = Math.hypot(ax, ay);
-      ax /= len;
-      ay /= len;
-      const accel = 1180;
-      player.vx += ax * accel * dt;
-      player.vy += ay * accel * dt;
-      if (ax > 0.1) player.facing = 1;
-      else if (ax < -0.1) player.facing = -1;
+    if (moveDir !== 0) {
+      player.vx += moveDir * accel * dt;
+      player.vx = clamp(player.vx, -maxMoveSpeed, maxMoveSpeed);
+      player.facing = moveDir;
     } else {
-      player.vy += Math.sin(time * 2.2) * 32 * dt;
+      const decel = friction * dt;
+      if (Math.abs(player.vx) <= decel) player.vx = 0;
+      else player.vx -= Math.sign(player.vx) * decel;
     }
 
-    const drag = Math.pow(0.065, dt);
-    player.vx *= drag;
-    player.vy *= drag;
-    const speed = Math.hypot(player.vx, player.vy);
-    const maxSpeed = 460;
-    if (speed > maxSpeed) {
-      player.vx = (player.vx / speed) * maxSpeed;
-      player.vy = (player.vy / speed) * maxSpeed;
+    // Coyote time & jump buffer
+    if (player.grounded) {
+      player.coyoteTimer = 0.12;
+      player.jumpsLeft = 2;
+    } else {
+      player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+    }
+    if (player.jumpBuffer > 0) {
+      player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
     }
 
+    // Execute buffered jump (ground/coyote jump or double jump in water)
+    if (player.jumpBuffer > 0 && (player.coyoteTimer > 0 || player.jumpsLeft > 0)) {
+      const isFirstJump = player.coyoteTimer > 0;
+      player.vy = isFirstJump ? -485 : -435;
+      player.grounded = false;
+      player.coyoteTimer = 0;
+      player.jumpBuffer = 0;
+      player.jumpsLeft = isFirstJump ? 1 : Math.max(0, player.jumpsLeft - 1);
+      player.squashX = 0.8;
+      player.squashY = 1.24;
+      spawnPlayerBubble(isFirstJump ? 6 : 9, true);
+      audio.playUiClick(isFirstJump ? 420 : 540);
+    }
+
+    // Gentle underwater gravity
+    const gravity = 920;
+    player.vy += gravity * dt;
+    if (player.vy > 520) player.vy = 520;
+
+    const prevBottom = player.y + player.height * 0.5;
     player.x += player.vx * dt;
     player.y += player.vy * dt;
+    const newBottom = player.y + player.height * 0.5;
 
-    const padX = 34;
-    const padTop = 76;
-    const padBottom = 104;
+    // Horizontal screen bounds
+    const padX = 28;
     if (player.x < padX) {
       player.x = padX;
       player.vx = Math.max(0, player.vx);
@@ -1388,37 +1412,67 @@
       player.x = W - padX;
       player.vx = Math.min(0, player.vx);
     }
+
+    // Ceiling bound
+    const padTop = 64;
     if (player.y < padTop) {
       player.y = padTop;
       player.vy = Math.max(0, player.vy);
-    } else if (player.y > H - padBottom) {
-      player.y = H - padBottom;
-      player.vy = Math.min(0, player.vy);
     }
 
-    // Gentle glowing reaction when skimming over underwater stone platforms
-    for (const plat of platforms) {
-      const halfW = plat.w * 0.5;
-      const inX = player.x > plat.x - halfW - 14 && player.x < plat.x + halfW + 14;
-      const nearTop = Math.abs(player.y + player.radius - plat.y) < 18 && player.vy >= -40;
-      if (inX && nearTop) {
-        plat.glow = 1;
-        if (player.y + player.radius > plat.y + 4) {
-          player.y = plat.y - player.radius + 4;
-          player.vy = Math.min(player.vy, -65);
-          spawnParticles(player.x, plat.y, 4, `rgb(${plat.lightColor})`, 25, 95, 0.45);
+    const wasGrounded = player.grounded;
+    player.grounded = false;
+
+    // Solid one-way collision on underwater glowing stone platforms
+    if (player.vy >= 0) {
+      for (const plat of platforms) {
+        const halfW = plat.w * 0.5;
+        const inX = player.x + 12 > plat.x - halfW && player.x - 12 < plat.x + halfW;
+        if (inX && prevBottom <= plat.y + 12 && newBottom >= plat.y) {
+          player.y = plat.y - player.height * 0.5;
+          if (!wasGrounded && player.vy > 140) {
+            player.squashX = 1.22;
+            player.squashY = 0.8;
+            spawnParticles(player.x, plat.y, 6, `rgb(${plat.lightColor})`, 25, 95, 0.42);
+          }
+          player.vy = 0;
+          player.grounded = true;
+          plat.glow = Math.max(plat.glow, 0.85);
+          break;
         }
       }
     }
 
-    player.angle = clamp(player.vy * 0.0009, -0.34, 0.34);
-    player.propPhase += dt * (8 + speed * 0.045);
+    // Solid seabed floor collision
+    const floorY = H - 56;
+    if (player.y + player.height * 0.5 >= floorY) {
+      player.y = floorY - player.height * 0.5;
+      if (!wasGrounded && player.vy > 140) {
+        player.squashX = 1.22;
+        player.squashY = 0.8;
+        spawnPlayerBubble(5, false);
+      }
+      player.vy = 0;
+      player.grounded = true;
+    }
+
+    // Smoothly recover squash & stretch and animate walk/swim cycle
+    player.squashX += (1 - player.squashX) * Math.min(1, dt * 12);
+    player.squashY += (1 - player.squashY) * Math.min(1, dt * 12);
+    const speed = Math.hypot(player.vx, player.vy);
+    if (player.grounded && Math.abs(player.vx) > 16) {
+      player.walkPhase += Math.abs(player.vx) * dt * 0.048;
+    } else if (!player.grounded) {
+      player.walkPhase += dt * 7.5;
+    }
+    player.angle = clamp(player.vx * 0.00055, -0.14, 0.14);
+    player.propPhase += dt * (8 + speed * 0.04);
     player.glow = Math.max(0, player.glow - dt * 2.2);
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
     if (player.pulseCooldown > 0) player.pulseCooldown = Math.max(0, player.pulseCooldown - dt);
 
     player.bubbleTimer += dt;
-    const bubbleRate = speed > 140 ? 0.075 : 0.2;
+    const bubbleRate = speed > 140 ? 0.08 : 0.24;
     if (player.bubbleTimer >= bubbleRate) {
       player.bubbleTimer = 0;
       spawnPlayerBubble(1, speed > 260);
@@ -2364,90 +2418,149 @@
     }
 
     ctx.rotate(player.angle);
-    ctx.scale(player.facing, 1);
+    ctx.scale(player.facing * (player.squashX || 1), player.squashY || 1);
 
-    const beam = ctx.createLinearGradient(16, 0, 210, 0);
-    beam.addColorStop(0, `rgba(255, 236, 178, ${0.26 + player.glow * 0.14})`);
+    const movingHoriz = Math.abs(player.vx) > 16;
+    const legSwing = player.grounded
+      ? movingHoriz
+        ? Math.sin(player.walkPhase) * 8.5
+        : 0
+      : Math.sin(player.walkPhase) * 6;
+    const armSwing = player.grounded
+      ? movingHoriz
+        ? -Math.sin(player.walkPhase) * 7
+        : Math.sin(time * 2.4) * 2
+      : -6;
+
+    // Headlamp volumetric beam
+    const beam = ctx.createLinearGradient(12, -8, 195, -8);
+    beam.addColorStop(0, `rgba(255, 236, 178, ${0.24 + player.glow * 0.14})`);
     beam.addColorStop(0.55, 'rgba(92, 242, 226, 0.08)');
     beam.addColorStop(1, 'rgba(92, 242, 226, 0)');
     ctx.fillStyle = beam;
     ctx.beginPath();
-    ctx.moveTo(14, -6);
-    ctx.lineTo(210, -56);
-    ctx.lineTo(210, 56);
-    ctx.lineTo(14, 6);
+    ctx.moveTo(10, -14);
+    ctx.lineTo(195, -52);
+    ctx.lineTo(195, 42);
+    ctx.lineTo(10, -2);
     ctx.closePath();
     ctx.fill();
 
+    // Soft bioluminescent aura
     const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, 48 + player.glow * 18);
-    aura.addColorStop(0, `rgba(92, 242, 226, ${0.24 + player.glow * 0.3})`);
+    aura.addColorStop(0, `rgba(92, 242, 226, ${0.22 + player.glow * 0.28})`);
     aura.addColorStop(1, 'rgba(92, 242, 226, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
     ctx.arc(0, 0, 48 + player.glow * 18, 0, Math.PI * 2);
     ctx.fill();
 
-    const finSwing = Math.sin(player.propPhase) * 6;
+    // Back oxygen tank
     ctx.fillStyle = '#c8953b';
-    ctx.strokeStyle = '#ffe5a3';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-22, 0);
-    ctx.lineTo(-36, -10 + finSwing * 0.5);
-    ctx.lineTo(-33, 0);
-    ctx.lineTo(-36, 10 + finSwing * 0.5);
-    ctx.closePath();
+    ctx.strokeStyle = '#3f280e';
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, -16, -2, 8, 16, 4);
     ctx.fill();
     ctx.stroke();
 
-    const hullGrad = ctx.createRadialGradient(-4, -10, 3, 0, 0, 26);
-    hullGrad.addColorStop(0, '#ffe39c');
-    hullGrad.addColorStop(0.55, '#c9933c');
-    hullGrad.addColorStop(1, '#5a3b14');
-    ctx.fillStyle = hullGrad;
+    // Animated legs & brass diving boots
+    ctx.lineCap = 'round';
+    // Back leg
+    ctx.strokeStyle = '#1b5061';
+    ctx.lineWidth = 6.5;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 25, 19, 0, 0, Math.PI * 2);
+    ctx.moveTo(-4, 10);
+    ctx.lineTo(-4 - legSwing, 21);
+    ctx.stroke();
+    ctx.fillStyle = '#b9832f';
+    ctx.beginPath();
+    ctx.ellipse(-2 - legSwing, 21.5, 6, 3.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Front leg
+    ctx.strokeStyle = '#246b80';
+    ctx.lineWidth = 6.5;
+    ctx.beginPath();
+    ctx.moveTo(4, 10);
+    ctx.lineTo(4 + legSwing, 21);
+    ctx.stroke();
+    ctx.fillStyle = '#e4b45c';
+    ctx.beginPath();
+    ctx.ellipse(6 + legSwing, 21.5, 6, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Diving suit torso
+    const suitGrad = ctx.createLinearGradient(-10, -2, 10, 14);
+    suitGrad.addColorStop(0, '#2c7e94');
+    suitGrad.addColorStop(1, '#123e4f');
+    ctx.fillStyle = suitGrad;
+    ctx.strokeStyle = '#0c2836';
+    ctx.lineWidth = 1.8;
+    roundRect(ctx, -10, -3, 20, 18, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass belt buckle
+    ctx.fillStyle = '#e4b45c';
+    ctx.fillRect(-10, 9, 20, 3.5);
+    ctx.fillStyle = '#5cf2e2';
+    ctx.fillRect(-2.5, 8.8, 5, 4);
+
+    // Front arm
+    ctx.strokeStyle = '#2d8299';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(2, 2);
+    ctx.lineTo(9 + armSwing * 0.5, 9 + armSwing * 0.6);
+    ctx.stroke();
+    ctx.fillStyle = '#e4b45c';
+    ctx.beginPath();
+    ctx.arc(9 + armSwing * 0.5, 9 + armSwing * 0.6, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass diving helmet
+    const helmGrad = ctx.createRadialGradient(-4, -17, 2, 0, -10, 16);
+    helmGrad.addColorStop(0, '#ffe8a8');
+    helmGrad.addColorStop(0.55, '#c9933c');
+    helmGrad.addColorStop(1, '#613f14');
+    ctx.fillStyle = helmGrad;
+    ctx.beginPath();
+    ctx.arc(0, -10, 14.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.strokeStyle = '#40290d';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 236, 186, 0.55)';
-    ctx.lineWidth = 1.6;
+    // Glowing cyan glass visor dome
+    const visorGrad = ctx.createRadialGradient(8, -14, 1.5, 5, -10, 10.5);
+    visorGrad.addColorStop(0, '#effffe');
+    visorGrad.addColorStop(0.45, '#5cf2e2');
+    visorGrad.addColorStop(1, '#0c5b6e');
+    ctx.fillStyle = visorGrad;
     ctx.beginPath();
-    ctx.arc(-8, 1, 7, 0.2, Math.PI * 1.85);
-    ctx.stroke();
-
-    const domeGrad = ctx.createRadialGradient(11, -5, 1.5, 8, -1, 13);
-    domeGrad.addColorStop(0, '#effffe');
-    domeGrad.addColorStop(0.45, '#5cf2e2');
-    domeGrad.addColorStop(1, '#0c5b6e');
-    ctx.fillStyle = domeGrad;
-    ctx.beginPath();
-    ctx.arc(8, -1, 11.5, 0, Math.PI * 2);
+    ctx.arc(5, -10, 9.2, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.strokeStyle = '#f1ca78';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    // Visor specular glint
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.beginPath();
-    ctx.ellipse(11, -6, 3.6, 2, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(7.5, -13.5, 3, 1.6, -0.45, 0, Math.PI * 2);
     ctx.fill();
 
+    // Top metronome antenna beacon
     ctx.strokeStyle = '#e4b45c';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(-2, -17);
-    ctx.lineTo(-2, -26);
-    ctx.lineTo(4, -26);
+    ctx.moveTo(-2, -24);
+    ctx.lineTo(-2, -31);
+    ctx.lineTo(4, -31);
     ctx.stroke();
-
     ctx.fillStyle = metro.pulseGlow > 0.45 ? '#ffe7a1' : '#5cf2e2';
     ctx.beginPath();
-    ctx.arc(4, -26, 3 + metro.pulseGlow * 1.8, 0, Math.PI * 2);
+    ctx.arc(4, -31, 3 + metro.pulseGlow * 1.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -2673,13 +2786,19 @@
       return;
     }
 
-    if (code === 'Space') {
-      if (mode === 'playing') {
+    if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
+      if (mode === 'playing' && !e.repeat) {
+        player.jumpBuffer = 0.12;
+      } else if (code === 'Space' && mode === 'title' && !isMenuModalOpen() && !isInteractiveFocus) {
+        startGame();
+      } else if (code === 'Space' && mode === 'gameover' && gameOverLock <= 0 && !isInteractiveFocus) {
+        startGame();
+      }
+    }
+
+    if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight') {
+      if (mode === 'playing' && !e.repeat) {
         triggerPulse();
-      } else if (mode === 'title' && !isMenuModalOpen() && !isInteractiveFocus) {
-        startGame();
-      } else if (mode === 'gameover' && gameOverLock <= 0 && !isInteractiveFocus) {
-        startGame();
       }
     }
 
@@ -2692,6 +2811,14 @@
 
   window.addEventListener('keyup', (e) => {
     keys.delete(e.code);
+    // Variable jump height when releasing jump early
+    if (
+      mode === 'playing' &&
+      (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') &&
+      player.vy < -160
+    ) {
+      player.vy *= 0.56;
+    }
   });
 
   window.addEventListener('blur', () => {
